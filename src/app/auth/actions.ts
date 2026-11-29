@@ -148,6 +148,8 @@ export async function signInStaff(formData: FormData) {
 
 export async function signOut() {
     const supabase = await createClient();
-    await supabase.auth.signOut();
+    // End only the current browser session. A global sign-out performs an
+    // additional network revocation and makes routine logout feel sluggish.
+    await supabase.auth.signOut({ scope: "local" });
     redirect("/");
 }

@@ -15,13 +15,16 @@ export default async function AdminLayout({
 }) {
     const configured = hasSupabaseAuthConfig();
     if (configured) await connection();
-    const identity = configured ? await getStaffIdentity() : null;
+    const claims = configured
+        ? (await (await createClient()).auth.getClaims()).data?.claims
+        : null;
+    const authUserId = claims?.sub;
+    const identity = authUserId ? await getStaffIdentity(authUserId) : null;
     if (configured && !identity) {
         // Distinguish signed-out visitors from customers who are signed in but
         // do not have a staff account, so they are not trapped on the staff
         // login screen.
-        const { data } = await (await createClient()).auth.getUser();
-        redirect(data.user ? "/portal" : "/auth/login?audience=staff");
+        redirect(authUserId ? "/portal" : "/auth/login?audience=staff");
     }
     return (
         <div className="crm-workspace min-h-screen bg-slate-50 lg:grid lg:grid-cols-[14rem_minmax(0,1fr)]">

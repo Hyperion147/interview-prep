@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, useEffect } from "react";
 import { FaAngleRight, FaArrowRight } from "react-icons/fa6";
 import { signOut } from "@/app/auth/actions";
+import { AuthSubmitButton } from "@/components/auth-submit-button";
 
 type NavbarProps = {
     accountHref?: string;
@@ -159,7 +160,7 @@ const Navbar = ({
                     >
                         {accountLabel}
                     </Link>
-                    {authenticated && <form action={signOut}><button className="text-sm font-medium text-primary/70 transition hover:text-primary">Sign out</button></form>}
+                    {authenticated && <form action={signOut}><AuthSubmitButton pendingText="Signing out…" variant="ghost" size="sm" className="text-primary/70 hover:text-primary">Sign out</AuthSubmitButton></form>}
                 </div>
 
                 {/* Mobile Menu Toggle */}
@@ -282,7 +283,7 @@ const Navbar = ({
                         >
                             {accountLabel}
                         </Link>
-                        {authenticated && <form action={signOut} className="mt-3 text-center"><button className="text-sm font-semibold text-foreground/60">Sign out</button></form>}
+                        {authenticated && <form action={signOut} className="mt-3 text-center"><AuthSubmitButton pendingText="Signing out…" variant="ghost" className="text-foreground/60">Sign out</AuthSubmitButton></form>}
                     </div>
                 </div>
             </div>

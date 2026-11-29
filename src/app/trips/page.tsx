@@ -14,8 +14,11 @@ export const instant = false;
 
 async function CustomerTrips() {
     await connection();
-    const { data } = await (await createClient()).auth.getUser();
-    if (!data.user?.email || !data.user.email_confirmed_at)
+    const { data } = await (await createClient()).auth.getClaims();
+    const email = typeof data?.claims?.email === "string"
+        ? data.claims.email.toLowerCase()
+        : null;
+    if (!data?.claims?.sub || !email)
         return (
             <Link className="underline" href="/auth/login?next=/trips">
                 Sign in to see your trips
@@ -28,7 +31,7 @@ async function CustomerTrips() {
         .where(
             and(
                 ne(leads.status, "lost"),
-                eq(tripWorkflow.customerEmail, data.user.email.toLowerCase()),
+                eq(tripWorkflow.customerEmail, email),
             ),
         );
     return trips.length ? (

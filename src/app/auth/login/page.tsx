@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, Check, LockKeyhole, Plane, UsersRound } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AuthSubmitButton } from "@/components/auth-submit-button";
 import { safeRedirectPath } from "@/lib/auth/redirects";
 import { hasSupabaseAuthConfig } from "@/lib/supabase/config";
 import { signInCustomer, signInStaff, signInWithGoogle } from "../actions";
@@ -137,7 +137,8 @@ export default async function LoginPage({
                                     name="next"
                                     value={destination}
                                 />
-                                <Button
+                                <AuthSubmitButton
+                                    pendingText="Opening Google…"
                                     type="submit"
                                     disabled={!configured}
                                     variant="outline"
@@ -145,7 +146,7 @@ export default async function LoginPage({
                                 >
                                     <GoogleMark />
                                     Continue with Google
-                                </Button>
+                                </AuthSubmitButton>
                             </form>
                             <div className="my-6 flex items-center gap-3">
                                 <span className="h-px flex-1 bg-slate-200" />
@@ -178,7 +179,8 @@ export default async function LoginPage({
                             placeholder="At least 8 characters"
                             minLength={8}
                         />
-                        <Button
+                        <AuthSubmitButton
+                            pendingText="Signing in…"
                             type="submit"
                             disabled={!configured}
                             className="h-11 w-full bg-indigo-600 text-white hover:bg-indigo-700"
@@ -191,7 +193,7 @@ export default async function LoginPage({
                             ) : (
                                 "Sign in"
                             )}
-                        </Button>
+                        </AuthSubmitButton>
                     </form>
                     {!staff ? (
                         <p className="mt-7 text-center text-sm text-slate-500">

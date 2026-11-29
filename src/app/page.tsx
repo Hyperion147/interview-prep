@@ -14,10 +14,11 @@ async function AuthenticatedLanding() {
 
   await connection();
   const supabase = await createClient();
-  const { data } = await supabase.auth.getUser();
-  if (!data.user) return <Hero />;
+  const { data } = await supabase.auth.getClaims();
+  const authUserId = data?.claims?.sub;
+  if (!authUserId) return <Hero />;
 
-  const staff = await getStaffIdentity();
+  const staff = await getStaffIdentity(authUserId);
   if (staff) {
     return <Hero accountHref="/admin" accountLabel="Admin dashboard" />;
   }

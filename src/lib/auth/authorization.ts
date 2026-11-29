@@ -13,20 +13,26 @@ export type StaffIdentity = {
     permissions: string[];
 };
 
-export async function getStaffIdentity(): Promise<StaffIdentity | null> {
+export async function getStaffIdentity(
+    knownAuthUserId?: string,
+): Promise<StaffIdentity | null> {
     if (!hasSupabaseAuthConfig()) return null;
-    await connection();
-    const supabase = await createClient();
-    const { data } = await supabase.auth.getUser();
-    if (!data.user) return null;
+    let authUserId = knownAuthUserId;
+    if (!authUserId) {
+        await connection();
+        const supabase = await createClient();
+        const { data } = await supabase.auth.getClaims();
+        authUserId = data?.claims?.sub;
+    }
+    if (!authUserId) return null;
     const [admin] = await db
         .select()
         .from(admins)
-        .where(eq(admins.authUserId, data.user.id))
+        .where(eq(admins.authUserId, authUserId))
         .limit(1);
     if (admin?.isActive)
         return {
-            authUserId: data.user.id,
+            authUserId,
             role: "admin",
             recordId: admin.id,
             permissions: ["*"],
@@ -34,11 +40,11 @@ export async function getStaffIdentity(): Promise<StaffIdentity | null> {
     const [agent] = await db
         .select()
         .from(agents)
-        .where(eq(agents.authUserId, data.user.id))
+        .where(eq(agents.authUserId, authUserId))
         .limit(1);
     if (agent?.status === "active")
         return {
-            authUserId: data.user.id,
+            authUserId,
             role: "agent",
             recordId: agent.id,
             permissions: agent.permissions,
