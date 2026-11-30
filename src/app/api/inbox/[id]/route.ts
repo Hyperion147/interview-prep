@@ -10,13 +10,19 @@ import {
     whatsappMessages,
 } from "@/db/schema/whatsapp";
 import { canAccess } from "@/lib/auth/authorization";
+import { PERMISSIONS } from "@/lib/auth/permissions";
+import { inboxUpdateSchema } from "@/lib/validation/communications";
+import { routeIdSchema } from "@/lib/validation/common";
+import { parseJson, parseValue } from "@/lib/validation/http";
 
 type Context = { params: Promise<{ id: string }> };
 
 export async function GET(_request: Request, context: Context) {
-    if (!(await canAccess("leads:read")))
+    if (!(await canAccess(PERMISSIONS.conversationsRead)))
         return Response.json({ error: "Forbidden" }, { status: 403 });
-    const { id } = await context.params;
+    const parsedParams = parseValue(await context.params, routeIdSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    const { id } = parsedParams.data;
     const [
         [lead],
         [automation],
@@ -75,18 +81,17 @@ export async function GET(_request: Request, context: Context) {
 }
 
 export async function PATCH(request: Request, context: Context) {
-    if (!(await canAccess("leads:write")))
+    if (!(await canAccess(PERMISSIONS.conversationsWrite)))
         return Response.json({ error: "Forbidden" }, { status: 403 });
-    const { id } = await context.params;
-    const body = (await request.json().catch(() => null)) as Record<
-        string,
-        unknown
-    > | null;
-    if (!body)
-        return Response.json({ error: "Invalid update" }, { status: 400 });
+    const parsedParams = parseValue(await context.params, routeIdSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    const { id } = parsedParams.data;
+    const parsed = await parseJson(request, inboxUpdateSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
     const values = {
-        ...(body.inboxStatus === "open" || body.inboxStatus === "done"
-            ? { inboxStatus: body.inboxStatus as "open" | "done" }
+        ...(body.inboxStatus !== undefined
+            ? { inboxStatus: body.inboxStatus }
             : {}),
         ...(typeof body.important === "boolean"
             ? { important: body.important }

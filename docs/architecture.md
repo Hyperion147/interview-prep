@@ -10,6 +10,18 @@ TravelDesk has three primary boundaries:
 
 Database access is centralized through `src/db/index.ts`, with Drizzle schemas in `src/db/schema`. Supabase provides authentication while PostgreSQL remains the source of truth for CRM records.
 
+## Runtime validation and API errors
+
+Untrusted JSON, route parameters, webhook payloads, and AI structured output are validated with domain Zod schemas in `src/lib/validation`. Protected mutation handlers follow authentication → authorization → validation → authorized record lookup → business precondition → mutation. Webhooks verify the provider signature before parsing their provider-tolerant schema.
+
+Migrated endpoints return `{ error, code, fieldErrors? }` for validation failures. `fieldErrors` never contains submitted values. The application convention is 400 for malformed/structurally invalid input, 401 for missing authentication, 403 for permission denial, 404 for missing or concealed records, 409 for state conflicts, 429 for quotas, 502/503 for provider/availability failures, and 500 for unexpected failures. Existing `error` strings remain for frontend compatibility.
+
+The complete boundary inventory and remaining PATCH defects are documented in [runtime-validation.md](./runtime-validation.md).
+
+Lead and follow-up lifecycle commands, transition tables, optimistic concurrency and audit behavior are documented in [domain-commands.md](./domain-commands.md).
+
+PATCH schemas preserve omitted values separately from explicit `null`, empty strings, zero, and `false`. The broader command/state-transition and optimistic-concurrency refactor remains TD-P0-05 and is not complete.
+
 ## Role model
 
 - `users` contains customer identities created through Google OAuth or email/password registration.
@@ -17,6 +29,10 @@ Database access is centralized through `src/db/index.ts`, with Drizzle schemas i
 - `agents` contains staff provisioned by an admin, including status and permissions.
 
 `getStaffIdentity()` validates the Supabase user against `admins` and `agents`. API routes use `canAccess(permission)` or `requireAdmin()` rather than trusting a role sent by the browser.
+
+Staff authorization is fail-closed. Missing Supabase configuration, missing or invalid claims, inactive staff records, and absent permissions all deny access. Local development has no implicit authentication bypass; configure Supabase to exercise protected CRM routes. Proxy and layout redirects improve navigation but are not substitutes for authorization in protected data loaders and route handlers.
+
+Resource permissions and the current boundary inventory are documented in [authorization.md](./authorization.md). Resource authorization is implemented now; organization and record ownership remain explicit future layers.
 
 ## Lead lifecycle
 

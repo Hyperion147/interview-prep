@@ -5,8 +5,9 @@ import { chatbotDailyUsage } from "@/db/schema/chatbot";
 import { travelPackages } from "@/db/schema/packages";
 import { hasSupabaseAuthConfig } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
+import { chatRequestSchema } from "@/lib/validation/communications";
+import { parseJson } from "@/lib/validation/http";
 
-type ChatRequest = { message?: unknown; interactionId?: unknown };
 type Quota = {
     identityKey: string;
     usageDate: string;
@@ -145,25 +146,9 @@ export async function POST(request: Request) {
 
     let quota: Quota | null = null;
     try {
-        const body = (await request.json()) as ChatRequest;
-        const message =
-            typeof body.message === "string" ? body.message.trim() : "";
-        const interactionId =
-            typeof body.interactionId === "string"
-                ? body.interactionId.trim()
-                : "";
-        if (!message || message.length > 1_500) {
-            return Response.json(
-                { error: "Please enter a message of up to 1,500 characters." },
-                { status: 400 },
-            );
-        }
-        if (interactionId.length > 300) {
-            return Response.json(
-                { error: "Invalid conversation identifier." },
-                { status: 400 },
-            );
-        }
+        const parsed = await parseJson(request, chatRequestSchema);
+        if (!parsed.ok) return parsed.response;
+        const { message, interactionId } = parsed.data;
 
         quota = await reserveQuota();
         if (!quota) {

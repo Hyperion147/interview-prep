@@ -5,6 +5,12 @@ import { db } from "@/db";
 import { admins, agents } from "@/db/schema/auth";
 import { hasSupabaseAuthConfig } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
+import {
+    hasAdministrativeAccess,
+    hasAnyStaffPermission,
+    hasStaffPermission,
+} from "./policy";
+import type { Permission } from "./permissions";
 
 export type StaffIdentity = {
     authUserId: string;
@@ -53,17 +59,42 @@ export async function getStaffIdentity(
 }
 
 export async function requireAdmin() {
+    const authConfigured = hasSupabaseAuthConfig();
+    if (!authConfigured) return null;
     const identity = await getStaffIdentity();
-    if (identity?.role !== "admin") return null;
+    if (!hasAdministrativeAccess({ authConfigured, identity })) return null;
     return identity;
 }
 
-export async function canAccess(permission: string) {
-    if (!hasSupabaseAuthConfig()) return process.env.NODE_ENV !== "production";
+export type StaffAuthorizationResult =
+    | { allowed: true; identity: StaffIdentity }
+    | {
+          allowed: false;
+          reason:
+              | "not_configured"
+              | "not_staff"
+              | "insufficient_permission";
+      };
+
+export async function authorizeStaff(
+    permission: Permission,
+): Promise<StaffAuthorizationResult> {
+    const authConfigured = hasSupabaseAuthConfig();
+    if (!authConfigured) return { allowed: false, reason: "not_configured" };
     const identity = await getStaffIdentity();
-    return Boolean(
-        identity &&
-        (identity.role === "admin" ||
-            identity.permissions.includes(permission)),
-    );
+    if (!identity) return { allowed: false, reason: "not_staff" };
+    return hasStaffPermission({ authConfigured, identity }, permission)
+        ? { allowed: true, identity }
+        : { allowed: false, reason: "insufficient_permission" };
+}
+
+export async function canAccess(permission: Permission) {
+    return (await authorizeStaff(permission)).allowed;
+}
+
+export async function canAccessAny(permissions: readonly Permission[]) {
+    const authConfigured = hasSupabaseAuthConfig();
+    if (!authConfigured) return false;
+    const identity = await getStaffIdentity();
+    return hasAnyStaffPermission({ authConfigured, identity }, permissions);
 }

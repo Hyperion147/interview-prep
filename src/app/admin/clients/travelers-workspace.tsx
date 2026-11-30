@@ -27,7 +27,7 @@ type GroupRow = {
     status: "prospect" | "active" | "completed" | "cancelled";
     destination: string | null;
     memberCount: number;
-    missingDocuments: number;
+    missingDocuments?: number;
 };
 type Traveler = {
     id: string;
@@ -80,7 +80,7 @@ const statusTone: Record<string, string> = {
     requested: "bg-amber-50 text-amber-700",
 };
 
-export function TravelersWorkspace() {
+export function TravelersWorkspace({ canWrite, canReadDocuments, canWriteDocuments, canManageVisas }: { canWrite: boolean; canReadDocuments: boolean; canWriteDocuments: boolean; canManageVisas: boolean }) {
     const [groups, setGroups] = useState<GroupRow[]>([]);
     const [selected, setSelected] = useState<string | null>(null);
     const [detail, setDetail] = useState<Detail | null>(null);
@@ -186,7 +186,7 @@ export function TravelersWorkspace() {
                         preference and document request.
                     </p>
                 </div>
-                <CreateGroup onCreated={loadGroups} />
+                {canWrite && <CreateGroup onCreated={loadGroups} />}
             </div>
             <div className="grid overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:grid-cols-[350px_minmax(0,1fr)]">
                 <section className="border-b border-slate-200 lg:border-r lg:border-b-0">
@@ -227,10 +227,10 @@ export function TravelersWorkspace() {
                                         </Badge>
                                     </div>
                                     <div className="mt-3 flex items-center gap-4 text-xs text-slate-500">
-                                        <span className="flex items-center gap-1">
+                                        {canReadDocuments && <span className="flex items-center gap-1">
                                             <UsersRound className="size-3.5" />
                                             {group.memberCount}
-                                        </span>
+                                        </span>}
                                         <span className="flex items-center gap-1">
                                             <FileText className="size-3.5" />
                                             {group.missingDocuments} pending
@@ -268,7 +268,7 @@ export function TravelersWorkspace() {
                                             : "Destination not selected"}
                                     </p>
                                 </div>
-                                <SelectField
+                                {canWrite && <SelectField
                                     value={detail.group.status}
                                     onValueChange={(value) =>
                                         void changeGroupStatus(
@@ -282,7 +282,7 @@ export function TravelersWorkspace() {
                                         "completed",
                                         "cancelled",
                                     ].map((value) => ({ value, label: value }))}
-                                />
+                                />}
                             </header>
                             <div className="grid gap-4 xl:grid-cols-[1fr_280px]">
                                 <div className="space-y-4">
@@ -291,12 +291,12 @@ export function TravelersWorkspace() {
                                             Travel party (
                                             {detail.members.length})
                                         </h3>
-                                        <AddTraveler
+                                        {canWrite && <AddTraveler
                                             groupId={detail.group.id}
                                             onAdded={() =>
                                                 loadDetail(detail.group.id)
                                             }
-                                        />
+                                        />}
                                     </div>
                                     {detail.members.map((member) => (
                                         <Card
@@ -325,7 +325,7 @@ export function TravelersWorkspace() {
                                                             </p>
                                                         </div>
                                                     </div>
-                                                    {member.passportExpiry && (
+                                                    {canReadDocuments && member.passportExpiry && (
                                                         <Badge variant="outline">
                                                             <CalendarDays className="mr-1 size-3" />
                                                             {
@@ -336,7 +336,7 @@ export function TravelersWorkspace() {
                                                 </div>
                                             </CardHeader>
                                             <CardContent className="space-y-3">
-                                                <div className="grid gap-2 text-xs text-slate-600 sm:grid-cols-3">
+                                                {canReadDocuments && <div className="grid gap-2 text-xs text-slate-600 sm:grid-cols-3">
                                                     <span>
                                                         Nationality:{" "}
                                                         <b>
@@ -359,8 +359,8 @@ export function TravelersWorkspace() {
                                                                 "—"}
                                                         </b>
                                                     </span>
-                                                </div>
-                                                <div className="space-y-2 border-t pt-3">
+                                                </div>}
+                                                {canReadDocuments && <div className="space-y-2 border-t pt-3">
                                                     {detail.documents
                                                         .filter(
                                                             (d) =>
@@ -387,7 +387,7 @@ export function TravelersWorkspace() {
                                                                         }
                                                                     </Badge>
                                                                 </div>
-                                                                <SelectField
+                                                                {canWriteDocuments && <SelectField
                                                                     value={
                                                                         doc.status
                                                                     }
@@ -415,16 +415,16 @@ export function TravelersWorkspace() {
                                                                             label: value,
                                                                         }),
                                                                     )}
-                                                                />
+                                                                />}
                                                             </div>
                                                         ))}
-                                                </div>
+                                                </div>}
                                             </CardContent>
                                         </Card>
                                     ))}
                                 </div>
                                 <aside className="space-y-4">
-                                    <Card className="shadow-none">
+                                    {canReadDocuments && <Card className="shadow-none">
                                         <CardHeader>
                                             <CardTitle className="text-sm">
                                                 Next best action
@@ -473,8 +473,8 @@ export function TravelersWorkspace() {
                                                 </div>
                                             )}
                                         </CardContent>
-                                    </Card>
-                                    <Card className="shadow-none">
+                                    </Card>}
+                                    {canManageVisas && <Card className="shadow-none">
                                         <CardHeader>
                                             <CardTitle className="text-sm">
                                                 Visa progress
@@ -515,7 +515,7 @@ export function TravelersWorkspace() {
                                                 </p>
                                             )}
                                         </CardContent>
-                                    </Card>
+                                    </Card>}
                                     <Card className="shadow-none">
                                         <CardHeader>
                                             <CardTitle className="text-sm">

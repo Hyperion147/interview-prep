@@ -3,6 +3,7 @@ import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
 
 import { adminRequest as fetch } from "@/lib/crm/admin-request";
+import { AGENT_PERMISSION_OPTIONS } from "@/lib/auth/permissions";
 
 import { Button } from "@/components/ui/button";
 import { FormEvent, useEffect, useState } from "react";
@@ -25,13 +26,7 @@ type Agent = {
     permissions: string[];
     createdAt: string;
 };
-const availablePermissions = [
-    "leads:read",
-    "leads:write",
-    "follow-ups:manage",
-    "visas:manage",
-    "packages:manage",
-];
+const availablePermissions = AGENT_PERMISSION_OPTIONS;
 const input =
     "h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-500";
 
@@ -71,7 +66,16 @@ function AgentForm({
             {
                 method: agent ? "PATCH" : "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(form),
+                body: JSON.stringify(
+                    agent
+                        ? {
+                              fullName: form.fullName,
+                              phone: form.phone || null,
+                              status: form.status,
+                              permissions: form.permissions,
+                          }
+                        : form,
+                ),
             },
         );
         const data = await response.json();

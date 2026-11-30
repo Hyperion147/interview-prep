@@ -2,6 +2,11 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { visaApplications } from "@/db/schema/visas";
 import { canAccess } from "@/lib/auth/authorization";
+import { routeIdSchema } from "@/lib/validation/common";
+import { parseJson, parseValue } from "@/lib/validation/http";
+import { updateVisaSchema } from "@/lib/validation/visas";
+import { editVisa } from "@/lib/domain/visas";
+import { domainErrorResponse } from "@/lib/domain/errors";
 
 export async function GET(
     _request: Request,
@@ -9,7 +14,9 @@ export async function GET(
 ) {
     if (!(await canAccess("visas:manage")))
         return Response.json({ error: "Forbidden" }, { status: 403 });
-    const { id } = await params;
+    const parsedParams = parseValue(await params, routeIdSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    const { id } = parsedParams.data;
     const [application] = await db
         .select()
         .from(visaApplications)
@@ -26,39 +33,21 @@ export async function PATCH(
 ) {
     if (!(await canAccess("visas:manage")))
         return Response.json({ error: "Forbidden" }, { status: 403 });
-    const { id } = await params;
-    const body = await request.json();
+    const parsedParams = parseValue(await params, routeIdSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    const { id } = parsedParams.data;
+    const parsed = await parseJson(request, updateVisaSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
+    const { expectedVersion, applicationValue, ...plainFields } = body;
     try {
-        const [updated] = await db
-            .update(visaApplications)
-            .set({
-                applicantName: body.applicantName,
-                email: body.email,
-                phone: body.phone,
-                passportNumber: body.passportNumber,
-                destinationCountry: body.destinationCountry,
-                visaType: body.visaType,
-                status: body.status,
-                documentStatus: body.documentStatus,
-                progress: Number(body.progress ?? 0),
-                applicationValue: String(body.applicationValue ?? 0),
-                notes: body.notes ? body.notes : null,
-                submittedAt: body.submittedAt
-                    ? new Date(body.submittedAt)
-                    : null,
-                updatedAt: new Date(),
-            })
-            .where(eq(visaApplications.id, id))
-            .returning();
-        return updated
-            ? Response.json(updated)
-            : Response.json({ error: "Not found" }, { status: 404 });
+        return Response.json(await editVisa(id, expectedVersion, {
+            ...plainFields,
+            ...(applicationValue !== undefined ? { applicationValue: String(applicationValue) } : {}),
+        }));
     } catch (error) {
-        console.error("Failed to update visa application:", error);
-        return Response.json(
-            { error: "Failed to update visa application" },
-            { status: 400 },
-        );
+        try { return domainErrorResponse(error); }
+        catch { return Response.json({ error: "Failed to update visa application", code: "INTERNAL_ERROR" }, { status: 500 }); }
     }
 }
 
@@ -68,12 +57,7 @@ export async function DELETE(
 ) {
     if (!(await canAccess("visas:manage")))
         return Response.json({ error: "Forbidden" }, { status: 403 });
-    const { id } = await params;
-    const [deleted] = await db
-        .delete(visaApplications)
-        .where(eq(visaApplications.id, id))
-        .returning({ id: visaApplications.id });
-    return deleted
-        ? Response.json(deleted)
-        : Response.json({ error: "Not found" }, { status: 404 });
+    const parsedParams = parseValue(await params, routeIdSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    return Response.json({ error: "Visa applications retain operational history. Complete or unpublish the application instead.", code: "HISTORY_RETENTION_REQUIRED" }, { status: 409 });
 }

@@ -3,18 +3,24 @@ import { db } from "@/db";
 import { leads } from "@/db/schema/leads";
 import { leadAutomation, whatsappMessages } from "@/db/schema/whatsapp";
 import { canAccess } from "@/lib/auth/authorization";
+import { PERMISSIONS } from "@/lib/auth/permissions";
 import {
     sendWhatsAppTemplate,
     sendWhatsAppText,
     whatsappConfigured,
 } from "@/lib/whatsapp/cloud-api";
+import { outboundWhatsappSchema } from "@/lib/validation/communications";
+import { routeIdSchema } from "@/lib/validation/common";
+import { parseJson, parseValue } from "@/lib/validation/http";
 
 type Context = { params: Promise<{ id: string }> };
 
 export async function GET(_request: Request, context: Context) {
-    if (!(await canAccess("leads:read")))
+    if (!(await canAccess(PERMISSIONS.conversationsRead)))
         return Response.json({ error: "Forbidden" }, { status: 403 });
-    const { id } = await context.params;
+    const parsedParams = parseValue(await context.params, routeIdSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    const { id } = parsedParams.data;
     const [messages, [automation]] = await Promise.all([
         db
             .select()
@@ -36,28 +42,14 @@ export async function GET(_request: Request, context: Context) {
 }
 
 export async function POST(request: Request, context: Context) {
-    if (!(await canAccess("leads:write")))
+    if (!(await canAccess(PERMISSIONS.conversationsWrite)))
         return Response.json({ error: "Forbidden" }, { status: 403 });
-    const { id } = await context.params;
-    const body = (await request.json().catch(() => null)) as {
-        message?: unknown;
-        templateName?: unknown;
-        language?: unknown;
-    } | null;
-    const message =
-        typeof body?.message === "string" ? body.message.trim() : "";
-    const templateName =
-        typeof body?.templateName === "string" ? body.templateName.trim() : "";
-    if (
-        (!message && !templateName) ||
-        message.length > 1500 ||
-        !/^[a-z0-9_]*$/.test(templateName)
-    ) {
-        return Response.json(
-            { error: "Enter a valid message or approved template name" },
-            { status: 400 },
-        );
-    }
+    const parsedParams = parseValue(await context.params, routeIdSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    const { id } = parsedParams.data;
+    const parsed = await parseJson(request, outboundWhatsappSchema);
+    if (!parsed.ok) return parsed.response;
+    const { message = "", templateName = "", language } = parsed.data;
     const [lead] = await db
         .select()
         .from(leads)
@@ -76,7 +68,7 @@ export async function POST(request: Request, context: Context) {
             ? await sendWhatsAppTemplate(
                   phone,
                   templateName,
-                  typeof body?.language === "string" ? body.language : "en_US",
+                  language,
               )
             : await sendWhatsAppText(phone, message);
         const now = new Date();

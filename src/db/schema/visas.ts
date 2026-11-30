@@ -1,4 +1,5 @@
 import {
+    boolean,
     index,
     integer,
     numeric,
@@ -14,6 +15,14 @@ export const visaStatusEnum = pgEnum("visa_status", [
     "draft",
     "processed",
     "published",
+    "document_collection",
+    "internal_review",
+    "ready_for_submission",
+    "submitted",
+    "awaiting_decision",
+    "approved",
+    "rejected",
+    "completed",
 ]);
 export const documentStatusEnum = pgEnum("document_status", [
     "pending",
@@ -47,6 +56,8 @@ export const visaApplications = pgTable(
             .notNull(),
         notes: text("notes"),
         submittedAt: timestamp("submitted_at", { withTimezone: true }),
+        customerVisible: boolean("customer_visible").default(false).notNull(),
+        version: integer("version").default(1).notNull(),
         createdAt: timestamp("created_at", { withTimezone: true })
             .defaultNow()
             .notNull(),

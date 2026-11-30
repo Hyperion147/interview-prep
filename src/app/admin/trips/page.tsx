@@ -1,4 +1,4 @@
-import { desc, eq, inArray } from "drizzle-orm";
+import { desc, eq, inArray, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AdminSkeleton } from "@/components/admin-skeleton";
@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { leads } from "@/db/schema/leads";
 import { tripWorkflow } from "@/db/schema/trip-workflow";
 import { canAccess } from "@/lib/auth/authorization";
+import { PERMISSIONS } from "@/lib/auth/permissions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { CopyTripsLink, TripActions } from "@/components/trip-actions";
@@ -36,7 +37,9 @@ export default function TripsPage() {
 }
 
 async function TripsContent() {
-    if (!(await canAccess("leads:write"))) redirect("/admin");
+    if (!(await canAccess(PERMISSIONS.tripsRead))) redirect("/admin");
+    const canWrite = await canAccess(PERMISSIONS.tripsWrite);
+    const canReadFinancials = await canAccess(PERMISSIONS.financeRead);
     const rows = await db
         .select({
             id: leads.id,
@@ -44,7 +47,9 @@ async function TripsContent() {
             destination: leads.destination,
             email: leads.email,
             stage: tripWorkflow.stage,
-            total: tripWorkflow.total,
+            total: canReadFinancials
+                ? tripWorkflow.total
+                : sql<number | null>`null`,
             status: leads.status,
         })
         .from(leads)
@@ -79,7 +84,7 @@ async function TripsContent() {
                         </p>
                     </CardHeader>
                     <CardContent>
-                        {!row.stage &&
+                        {canWrite && !row.stage &&
                             (row.email ? (
                                 <TripActions id={row.id} action="propose" />
                             ) : (
@@ -96,11 +101,8 @@ async function TripsContent() {
                                 <CopyTripsLink />
                             </div>
                         )}
-                        {row.stage === "accepted" && (
+                        {canWrite && row.stage === "accepted" && (
                             <TripActions id={row.id} action="book" />
-                        )}
-                        {row.stage === "booked" && (
-                            <TripActions id={row.id} action="pay" />
                         )}
                     </CardContent>
                 </Card>

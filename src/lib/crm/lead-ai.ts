@@ -1,7 +1,8 @@
 import "server-only";
 
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
+import { domainAuditEvents } from "@/db/schema/audit";
 import { followUps } from "@/db/schema/follow-ups";
 import { leads } from "@/db/schema/leads";
 import {
@@ -11,27 +12,9 @@ import {
     whatsappMessages,
 } from "@/db/schema/whatsapp";
 import { askGemini } from "@/lib/ai/gemini";
+import { parseLeadInsightText, type LeadInsightOutput } from "@/lib/validation/ai";
 
-export type LeadInsight = {
-    summary: string;
-    intent:
-        | "researching"
-        | "planning"
-        | "ready_to_book"
-        | "support"
-        | "unknown";
-    sentiment: "positive" | "neutral" | "negative";
-    priority: "low" | "medium" | "high";
-    missingDetails: string[];
-    suggestedReply: string;
-    handoffRequired: boolean;
-    extractedDetails: {
-        destination?: string;
-        travelers?: number;
-        budget?: number;
-        travelDates?: string;
-    };
-};
+export type LeadInsight = LeadInsightOutput;
 
 const insightSchema = {
     type: "object",
@@ -168,14 +151,7 @@ export async function generateLeadInsight(leadId: string) {
             followUps: tasks,
         }),
     });
-    const insight = JSON.parse(text) as LeadInsight;
-    if (
-        !insight.summary ||
-        !insight.suggestedReply ||
-        !Array.isArray(insight.missingDetails)
-    ) {
-        throw new Error("Gemini returned an invalid lead insight");
-    }
+    const insight = parseLeadInsightText(text);
     const now = new Date();
     const details = {
         ...(typeof insight.extractedDetails?.destination === "string" &&
@@ -244,29 +220,7 @@ export async function generateLeadInsight(leadId: string) {
             },
         })
         .returning();
-    let nextStatus = lead.status;
-    if (lead.status === "new" && messages.length) nextStatus = "contacted";
-    if (
-        ["new", "contacted"].includes(lead.status) &&
-        score >= 60 &&
-        details.destination
-    )
-        nextStatus = "qualified";
-    const leadUpdates = {
-        ...(details.destination && lead.destination === "To be confirmed"
-            ? { destination: details.destination }
-            : {}),
-        ...(details.travelers && lead.travelers === 1
-            ? { travelers: details.travelers }
-            : {}),
-        ...(details.budget && Number(lead.estimatedValue) === 0
-            ? { estimatedValue: String(details.budget) }
-            : {}),
-        status: nextStatus,
-        updatedAt: now,
-    };
     await db.transaction(async (tx) => {
-        await tx.update(leads).set(leadUpdates).where(eq(leads.id, leadId));
         await tx.insert(leadAiInsightHistory).values({
             leadId,
             summary: insight.summary.slice(0, 1200),
@@ -287,17 +241,6 @@ export async function generateLeadInsight(leadId: string) {
             body: insight.summary.slice(0, 1200),
             metadata: { score, promptVersion: LEAD_INSIGHT_PROMPT_VERSION },
         });
-        if (nextStatus !== lead.status)
-            await tx.insert(leadActivities).values({
-                leadId,
-                kind: "stage_change",
-                body: `Stage changed from ${lead.status} to ${nextStatus}`,
-                metadata: {
-                    from: lead.status,
-                    to: nextStatus,
-                    automated: true,
-                },
-            });
         const [openTask] = await tx
             .select({ id: followUps.id })
             .from(followUps)
@@ -308,23 +251,35 @@ export async function generateLeadInsight(leadId: string) {
                 ),
             )
             .limit(1);
-        if (!openTask && insight.missingDetails.length)
-            await tx.insert(followUps).values({
+        if (!openTask && insight.missingDetails.length) {
+            const scheduledAt = new Date(
+                now.getTime() + (score >= 60 ? 4 : 24) * 60 * 60 * 1000,
+            );
+            const [task] = await tx.insert(followUps).values({
                 leadId,
                 title:
                     score >= 60
                         ? "Follow up with high-intent lead"
                         : "Collect missing trip details",
-                scheduledAt: new Date(
-                    now.getTime() + (score >= 60 ? 4 : 24) * 60 * 60 * 1000,
-                ),
+                scheduledAt,
                 channel: "whatsapp",
                 priority: score >= 60 ? "high" : "medium",
                 notes: `Missing: ${insight.missingDetails.join(", ")}`.slice(
                     0,
                     1500,
                 ),
+            }).returning();
+            await tx.update(leads).set({
+                nextFollowUpAt: sql`case when ${leads.nextFollowUpAt} is null or ${leads.nextFollowUpAt} > ${scheduledAt} then ${scheduledAt} else ${leads.nextFollowUpAt} end`,
+                version: sql`${leads.version} + 1`,
+                updatedAt: now,
+            }).where(eq(leads.id, leadId));
+            await tx.insert(domainAuditEvents).values({
+                entityType: "follow_up", entityId: task.id, command: "schedule_from_ai_insight",
+                previousState: {}, newState: { status: task.status, scheduledAt: task.scheduledAt.toISOString(), version: task.version },
+                actorRole: "system", reason: "Missing lead details require staff follow-up",
             });
+        }
     });
     return saved;
 }

@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 import {
     Pencil,
     Plus,
@@ -21,7 +22,6 @@ import {
     PauseCircle,
     PlayCircle,
     AlertTriangle,
-    Trash2,
     UserRound,
     X,
 } from "lucide-react";
@@ -152,19 +152,6 @@ function LeadForm({
                         value={draft.destination}
                     />
                 </Field>
-                <Field label="Status">
-                    <SelectField
-                        className="h-10"
-                        onValueChange={(value) =>
-                            set("status", value as LeadStatus)
-                        }
-                        value={draft.status}
-                        options={leadStatuses.map((value) => ({
-                            value,
-                            label: labels[value],
-                        }))}
-                    />
-                </Field>
                 <Field label="Lead source">
                     <SelectField
                         className="h-10"
@@ -287,25 +274,30 @@ function Dialog({
     );
 }
 
-export function LeadManager() {
-    const { leads, createLead, updateLead, deleteLead } = useLeads();
+export function LeadManager({ canWrite, canUseAi, canManageAutomation }: { canWrite: boolean; canUseAi: boolean; canManageAutomation: boolean }) {
+    const { leads, createLead, updateLead, commandLead } = useLeads();
+    async function runLeadCommand(lead: Lead, command: "mark_contacted" | "qualify" | "close_lost" | "reopen") {
+        const requiresReason = command === "close_lost" || command === "reopen";
+        const reason = requiresReason ? window.prompt(command === "close_lost" ? "Why was this lead lost?" : "Why is this lead being reopened?")?.trim() : undefined;
+        if (requiresReason && !reason) return;
+        try { await commandLead(lead, command, reason); }
+        catch (error) { toast.error(error instanceof Error ? error.message : "Could not change lead state"); }
+    }
     const [search, setSearch] = useState("");
     const [status, setStatus] = useState<LeadStatus | "all">("all");
     const [editing, setEditing] = useState<Lead | "new" | null>(null);
-    const [deleting, setDeleting] = useState<Lead | null>(null);
-    const [deleteError, setDeleteError] = useState<string | null>(null);
-    const [deletingBusy, setDeletingBusy] = useState(false);
     const [automating, setAutomating] = useState<Lead | null>(null);
     const [reviewOnly, setReviewOnly] = useState(false);
     const [globalAutomation, setGlobalAutomation] = useState(true);
     useEffect(() => {
+        if (!canManageAutomation) return;
         fetch("/api/whatsapp/settings")
             .then((response) => (response.ok ? response.json() : null))
             .then((settings) => {
                 if (settings)
                     setGlobalAutomation(settings.whatsappAutoReplyEnabled);
             });
-    }, []);
+    }, [canManageAutomation]);
     const filtered = useMemo(
         () =>
             leads.filter(
@@ -349,7 +341,7 @@ export function LeadManager() {
                         </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                        <Button
+                        {canManageAutomation && <Button
                             variant="outline"
                             onClick={async () => {
                                 const enabled = !globalAutomation;
@@ -374,13 +366,13 @@ export function LeadManager() {
                             {globalAutomation
                                 ? "Pause AI replies"
                                 : "Resume AI replies"}
-                        </Button>
-                        <Button
+                        </Button>}
+                        {canWrite && <Button
                             className="inline-flex w-fit items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
                             onClick={() => setEditing("new")}
                         >
                             <Plus className="size-4" /> Add lead
-                        </Button>
+                        </Button>}
                     </div>
                 </section>
 
@@ -577,7 +569,11 @@ export function LeadManager() {
                                         </TableCell>
                                         <TableCell className="px-5 py-4">
                                             <div className="flex justify-end gap-1">
-                                                <Button
+                                                {canWrite && lead.status === "new" && <Button title="Mark contacted" className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600" onClick={() => void runLeadCommand(lead, "mark_contacted")}><UserRound className="size-4" /></Button>}
+                                                {canWrite && lead.status === "contacted" && <Button title="Confirm qualification" className="rounded-lg p-2 text-slate-400 hover:bg-emerald-50 hover:text-emerald-600" onClick={() => void runLeadCommand(lead, "qualify")}><PlayCircle className="size-4" /></Button>}
+                                                {canWrite && ["new", "contacted", "qualified", "proposal_sent"].includes(lead.status) && <Button title="Close as lost" className="rounded-lg p-2 text-slate-400 hover:bg-amber-50 hover:text-amber-700" onClick={() => void runLeadCommand(lead, "close_lost")}><PauseCircle className="size-4" /></Button>}
+                                                {canWrite && lead.status === "lost" && <Button title="Reopen lead" className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600" onClick={() => void runLeadCommand(lead, "reopen")}><PlayCircle className="size-4" /></Button>}
+                                                {canUseAi && <Button
                                                     aria-label={`Open WhatsApp automation for ${lead.fullName}`}
                                                     className="rounded-lg p-2 text-slate-400 hover:bg-emerald-50 hover:text-emerald-600"
                                                     onClick={() =>
@@ -585,8 +581,8 @@ export function LeadManager() {
                                                     }
                                                 >
                                                     <MessageCircle className="size-4" />
-                                                </Button>
-                                                <Button
+                                                </Button>}
+                                                {canWrite && <Button
                                                     aria-label={`Edit ${lead.fullName}`}
                                                     className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600"
                                                     onClick={() =>
@@ -594,17 +590,7 @@ export function LeadManager() {
                                                     }
                                                 >
                                                     <Pencil className="size-4" />
-                                                </Button>
-                                                <Button
-                                                    aria-label={`Delete ${lead.fullName}`}
-                                                    className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                                                    onClick={() => {
-                                                        setDeleteError(null);
-                                                        setDeleting(lead);
-                                                    }}
-                                                >
-                                                    <Trash2 className="size-4" />
-                                                </Button>
+                                                </Button>}
                                             </div>
                                         </TableCell>
                                     </TableRow>
@@ -661,58 +647,6 @@ export function LeadManager() {
                     lead={automating}
                     onClose={() => setAutomating(null)}
                 />
-            )}
-            {deleting && (
-                <Dialog
-                    onClose={() => setDeleting(null)}
-                    subtitle="This action cannot be undone."
-                    title="Delete lead?"
-                >
-                    <div className="p-6">
-                        <p className="text-sm text-slate-600">
-                            You are about to permanently delete{" "}
-                            <strong className="text-slate-900">
-                                {deleting.fullName}
-                            </strong>{" "}
-                            from the lead pipeline.
-                        </p>
-                        <div className="mt-6 flex items-center justify-end gap-3">
-                            {deleteError && (
-                                <p className="mr-auto text-sm font-medium text-rose-600">
-                                    {deleteError}
-                                </p>
-                            )}
-                            <Button
-                                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"
-                                onClick={() => setDeleting(null)}
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
-                                disabled={deletingBusy}
-                                onClick={async () => {
-                                    setDeletingBusy(true);
-                                    setDeleteError(null);
-                                    try {
-                                        await deleteLead(deleting.id);
-                                        setDeleting(null);
-                                    } catch (err) {
-                                        setDeleteError(
-                                            err instanceof Error
-                                                ? err.message
-                                                : "Failed to delete lead",
-                                        );
-                                    } finally {
-                                        setDeletingBusy(false);
-                                    }
-                                }}
-                            >
-                                {deletingBusy ? "Deleting…" : "Delete lead"}
-                            </Button>
-                        </div>
-                    </div>
-                </Dialog>
             )}
         </main>
     );

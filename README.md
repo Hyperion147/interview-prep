@@ -68,13 +68,13 @@ The dashboard follows a compact relationship-CRM design direction inspired by pr
    GEMINI_API_KEY=...
    ```
 
-4. Push the Drizzle schema:
+4. Apply the committed Drizzle migrations to a new local database:
 
    ```bash
-   pnpm db:push
+   pnpm db:migrate
    ```
 
-5. Apply the SQL files in [`sql/`](./sql) through the Supabase SQL editor or `psql`. See [docs/setup.md](./docs/setup.md) for the recommended order.
+   Existing databases created with the former push-and-SQL workflow must follow the reviewed baseline-adoption procedure in [the migration runbook](./docs/database-migrations.md). Do not replay the baseline over existing tables.
 
 6. Create the initial admin account:
 
@@ -117,7 +117,7 @@ Supabase session reads are executed behind explicit request-time boundaries. Do 
 
 ## Database and seeded data
 
-Drizzle table definitions live in [`src/db/schema`](./src/db/schema). Additional workflow migrations and RLS changes live in [`sql`](./sql).
+Drizzle table definitions live in [`src/db/schema`](./src/db/schema). Versioned deployment migrations live in [`drizzle`](./drizzle). Files in [`sql`](./sql) are retained as legacy setup history and are not the deployment path after baseline adoption.
 
 The traveler seed is idempotent. It derives up to three travel parties from existing non-lost leads and creates:
 
@@ -166,8 +166,11 @@ Never expose the access token, app secret, service-role key, or database URL to 
 | `pnpm build` | Create and validate a production build |
 | `pnpm lint` | Run ESLint |
 | `pnpm test` | Run the automated tests |
-| `pnpm db:generate` | Generate Drizzle migrations |
-| `pnpm db:push` | Push the current Drizzle schema |
+| `pnpm db:generate` | Generate a reviewed Drizzle migration |
+| `pnpm db:verify` | Validate migration order, metadata, and checksums |
+| `pnpm db:check-drift` | Fail when schemas and committed migrations differ |
+| `pnpm db:migrate` | Apply committed migrations with deployment safety checks |
+| `pnpm db:push:unsafe` | Explicit non-production escape hatch; never for production |
 | `pnpm db:seed:travelers` | Seed traveler and visa workflow records |
 | `pnpm auth:bootstrap-admin` | Create or connect the initial admin |
 | `pnpm whatsapp:test-webhook` | Send the signed WhatsApp webhook fixture |
@@ -185,3 +188,4 @@ pnpm build
 
 - [Architecture and workflows](./docs/architecture.md)
 - [Environment, database, and external-service setup](./docs/setup.md)
+- [Database migration runbook](./docs/database-migrations.md)

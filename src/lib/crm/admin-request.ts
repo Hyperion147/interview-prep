@@ -14,10 +14,16 @@ export async function adminRequest(
                 .clone()
                 .json()
                 .catch(() => null);
+            const fieldMessage =
+                body?.fieldErrors && typeof body.fieldErrors === "object"
+                    ? Object.values(body.fieldErrors)
+                          .flat()
+                          .find((value): value is string => typeof value === "string")
+                    : undefined;
             toast.error(
-                typeof body?.error === "string"
+                fieldMessage ?? (typeof body?.error === "string"
                     ? body.error
-                    : "Could not save changes.",
+                    : "Could not save changes."),
                 { id: notice },
             );
         } else {

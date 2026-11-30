@@ -2,6 +2,7 @@ import {
     boolean,
     date,
     index,
+    integer,
     jsonb,
     pgEnum,
     pgTable,
@@ -23,6 +24,7 @@ export const travelerGroupStatusEnum = pgEnum("traveler_group_status", [
 export const travelerDocumentStatusEnum = pgEnum("traveler_document_status", [
     "requested",
     "uploaded",
+    "under_review",
     "approved",
     "rejected",
     "expired",
@@ -122,6 +124,9 @@ export const travelerDocuments = pgTable(
         storagePath: text("storage_path"),
         expiresAt: date("expires_at", { mode: "string" }),
         rejectionReason: text("rejection_reason"),
+        reviewedByAuthUserId: uuid("reviewed_by_auth_user_id"),
+        reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+        version: integer("version").default(1).notNull(),
         createdAt: timestamp("created_at", { withTimezone: true })
             .defaultNow()
             .notNull(),
@@ -150,6 +155,8 @@ export const visaChecklistItems = pgTable(
         rejectionReason: text("rejection_reason"),
         dueAt: timestamp("due_at", { withTimezone: true }),
         reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+        reviewedByAuthUserId: uuid("reviewed_by_auth_user_id"),
+        version: integer("version").default(1).notNull(),
         createdAt: timestamp("created_at", { withTimezone: true })
             .defaultNow()
             .notNull(),

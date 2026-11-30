@@ -9,9 +9,8 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { Eye, FileCheck2, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { Eye, FileCheck2, Plus, Search, X } from "lucide-react";
 import {
-    documentStatuses,
     normalizeVisa,
     visaStatuses,
     type VisaApplication,
@@ -39,6 +38,14 @@ const statusColor: Record<VisaStatus, string> = {
     draft: "bg-slate-100 text-slate-700",
     processed: "bg-amber-50 text-amber-700",
     published: "bg-emerald-50 text-emerald-700",
+    document_collection: "bg-blue-50 text-blue-700",
+    internal_review: "bg-violet-50 text-violet-700",
+    ready_for_submission: "bg-cyan-50 text-cyan-700",
+    submitted: "bg-indigo-50 text-indigo-700",
+    awaiting_decision: "bg-amber-50 text-amber-700",
+    approved: "bg-emerald-50 text-emerald-700",
+    rejected: "bg-rose-50 text-rose-700",
+    completed: "bg-slate-100 text-slate-700",
 };
 
 function Field({
@@ -139,34 +146,6 @@ function VisaForm({
                         onChange={(e) => set("visaType", e.target.value)}
                     />
                 </Field>
-                <Field label="Application status">
-                    <SelectField
-                        className="h-10 capitalize"
-                        value={draft.status}
-                        onValueChange={(value) => set("status", value as VisaDraft["status"])}
-                        options={visaStatuses.map(value=>({value,label:value}))}
-                    />
-                </Field>
-                <Field label="Document status">
-                    <SelectField
-                        className="h-10 capitalize"
-                        value={draft.documentStatus}
-                        onValueChange={(value) => set("documentStatus", value as VisaDraft["documentStatus"])}
-                        options={documentStatuses.map(value=>({value,label:value}))}
-                    />
-                </Field>
-                <Field label="Progress (%)">
-                    <Input
-                        className={input}
-                        min="0"
-                        max="100"
-                        type="number"
-                        value={draft.progress}
-                        onChange={(e) =>
-                            set("progress", Number(e.target.value))
-                        }
-                    />
-                </Field>
                 <Field label="Application value (₹)">
                     <Input
                         className={input}
@@ -176,14 +155,6 @@ function VisaForm({
                         onChange={(e) =>
                             set("applicationValue", Number(e.target.value))
                         }
-                    />
-                </Field>
-                <Field label="Submitted on">
-                    <Input
-                        className={input}
-                        type="date"
-                        value={draft.submittedAt}
-                        onChange={(e) => set("submittedAt", e.target.value)}
                     />
                 </Field>
                 <div className="sm:col-span-2">
@@ -242,14 +213,6 @@ export function VisaManagement() {
             ),
         [items, query, filter],
     );
-    async function remove(item: VisaApplication) {
-        if (!window.confirm(`Delete ${item.applicantName}'s application?`))
-            return;
-        const response = await fetch(`/api/visas/${item.id}`, {
-            method: "DELETE",
-        });
-        if (response.ok) setItems((old) => old.filter((v) => v.id !== item.id));
-    }
 
     return (
         <main className="min-h-screen bg-slate-50 text-slate-900">
@@ -269,8 +232,7 @@ export function VisaManagement() {
                             Application tracking
                         </h2>
                         <p className="mt-1 text-sm text-slate-500">
-                            Track documents and progress from draft to
-                            publication.
+                            Track document readiness separately from the verified application lifecycle.
                         </p>
                     </div>
                     <Button
@@ -285,8 +247,8 @@ export function VisaManagement() {
                     {[
                         { l: "Applications", v: items.length },
                         {
-                            l: "In process",
-                            v: items.filter((x) => x.status === "processed")
+                            l: "Awaiting review",
+                            v: items.filter((x) => ["document_collection", "internal_review"].includes(x.status))
                                 .length,
                         },
                         {
@@ -296,8 +258,8 @@ export function VisaManagement() {
                             ).length,
                         },
                         {
-                            l: "Published",
-                            v: items.filter((x) => x.status === "published")
+                            l: "Customer visible",
+                            v: items.filter((x) => x.customerVisible)
                                 .length,
                         },
                     ].map((s) => (
@@ -410,20 +372,6 @@ export function VisaManagement() {
                                                 >
                                                     <Eye className="size-4" />
                                                 </Link>
-                                                <Link
-                                                    title="Edit application"
-                                                    href={`/admin/visas/${item.id}?edit=1`}
-                                                    className="rounded-lg p-2 text-slate-400 hover:bg-amber-50 hover:text-amber-600"
-                                                >
-                                                    <Pencil className="size-4" />
-                                                </Link>
-                                                <Button
-                                                    title="Delete application"
-                                                    onClick={() => remove(item)}
-                                                    className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                                                >
-                                                    <Trash2 className="size-4" />
-                                                </Button>
                                             </div>
                                         </TableCell>
                                     </TableRow>

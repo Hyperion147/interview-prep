@@ -20,6 +20,7 @@ import {
     verifyWebhookSignature,
     type IncomingWhatsAppMessage,
 } from "@/lib/whatsapp/webhook-logic";
+import { whatsappWebhookSchema } from "@/lib/validation/webhooks";
 
 type Status = {
     id?: string;
@@ -248,10 +249,6 @@ async function handleMessage(
                 .update(leadAutomation)
                 .set({ lastOutboundAt: now })
                 .where(eq(leadAutomation.leadId, lead.id));
-            await tx
-                .update(leads)
-                .set({ status: "contacted", updatedAt: now })
-                .where(and(eq(leads.id, lead.id), eq(leads.status, "new")));
         });
     } catch (error) {
         console.error("WhatsApp auto-reply failed", error);
@@ -308,7 +305,10 @@ export async function POST(request: Request) {
     if (!verifyWebhookSignature(raw, signature, secret))
         return new Response(null, { status: 403 });
     try {
-        const payload = JSON.parse(raw.toString("utf8")) as Payload;
+        const json: unknown = JSON.parse(raw.toString("utf8"));
+        const parsed = whatsappWebhookSchema.safeParse(json);
+        if (!parsed.success) return new Response("Malformed webhook payload", { status: 400 });
+        const payload = parsed.data as Payload;
         after(async () => {
             try {
                 for (const entry of payload.entry ?? [])

@@ -44,6 +44,7 @@ export const leads = pgTable(
             .notNull(),
         notes: text("notes"),
         nextFollowUpAt: timestamp("next_follow_up_at", { withTimezone: true }),
+        version: integer("version").default(1).notNull(),
         createdAt: timestamp("created_at", { withTimezone: true })
             .defaultNow()
             .notNull(),

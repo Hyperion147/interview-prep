@@ -1,0 +1,17 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: traveldesk-test-postgres
+    environment:
+      POSTGRES_USER: traveldesk_test
+      POSTGRES_PASSWORD: traveldesk_test
+      POSTGRES_DB: traveldesk_test
+    ports:
+      - "127.0.0.1:55432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U traveldesk_test -d traveldesk_test"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+    tmpfs:
+      - /var/lib/postgresql/data

@@ -20,6 +20,7 @@ export type LeadSource = (typeof leadSources)[number];
 
 export type Lead = {
     id: string;
+    version: number;
     fullName: string;
     email: string;
     phone: string;
@@ -44,6 +45,7 @@ export type LeadDraft = Omit<
     | "id"
     | "createdAt"
     | "updatedAt"
+    | "version"
     | "handoffRequired"
     | "aiPriority"
     | "unreadWhatsApp"

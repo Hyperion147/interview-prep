@@ -2,14 +2,20 @@ import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { leadAiInsightHistory, leadAutomation } from "@/db/schema/whatsapp";
 import { canAccess } from "@/lib/auth/authorization";
+import { PERMISSIONS } from "@/lib/auth/permissions";
 import { generateLeadInsight } from "@/lib/crm/lead-ai";
+import { acceptInsightSchema } from "@/lib/validation/communications";
+import { routeIdSchema } from "@/lib/validation/common";
+import { parseJson, parseValue } from "@/lib/validation/http";
 
 type Context = { params: Promise<{ id: string }> };
 
 export async function GET(_request: Request, context: Context) {
     if (!(await canAccess("leads:read")))
         return Response.json({ error: "Forbidden" }, { status: 403 });
-    const { id } = await context.params;
+    const parsedParams = parseValue(await context.params, routeIdSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    const { id } = parsedParams.data;
     const [[insight], history] = await Promise.all([
         db
             .select()
@@ -27,25 +33,20 @@ export async function GET(_request: Request, context: Context) {
 }
 
 export async function PATCH(request: Request, context: Context) {
-    if (!(await canAccess("leads:write")))
+    if (!(await canAccess(PERMISSIONS.aiGenerate)))
         return Response.json({ error: "Forbidden" }, { status: 403 });
-    const { id } = await context.params;
-    const body = (await request.json().catch(() => null)) as {
-        historyId?: unknown;
-        editedReply?: unknown;
-    } | null;
-    if (typeof body?.historyId !== "string")
-        return Response.json({ error: "Invalid insight" }, { status: 400 });
-    const editedReply =
-        typeof body.editedReply === "string"
-            ? body.editedReply.trim().slice(0, 1500)
-            : null;
+    const parsedParams = parseValue(await context.params, routeIdSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    const { id } = parsedParams.data;
+    const parsed = await parseJson(request, acceptInsightSchema);
+    if (!parsed.ok) return parsed.response;
+    const { historyId, editedReply = null } = parsed.data;
     const [updated] = await db
         .update(leadAiInsightHistory)
         .set({ acceptedAt: new Date(), editedReply })
         .where(
             and(
-                eq(leadAiInsightHistory.id, body.historyId),
+                eq(leadAiInsightHistory.id, historyId),
                 eq(leadAiInsightHistory.leadId, id),
             ),
         )
@@ -56,9 +57,11 @@ export async function PATCH(request: Request, context: Context) {
 }
 
 export async function POST(_request: Request, context: Context) {
-    if (!(await canAccess("leads:write")))
+    if (!(await canAccess(PERMISSIONS.aiGenerate)))
         return Response.json({ error: "Forbidden" }, { status: 403 });
-    const { id } = await context.params;
+    const parsedParams = parseValue(await context.params, routeIdSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    const { id } = parsedParams.data;
     try {
         const insight = await generateLeadInsight(id);
         return insight

@@ -2,6 +2,9 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { crmAutomationSettings } from "@/db/schema/whatsapp";
 import { canAccess } from "@/lib/auth/authorization";
+import { PERMISSIONS } from "@/lib/auth/permissions";
+import { whatsappSettingsSchema } from "@/lib/validation/communications";
+import { parseJson } from "@/lib/validation/http";
 
 async function currentSettings() {
     const [settings] = await db
@@ -20,22 +23,17 @@ async function currentSettings() {
 }
 
 export async function GET() {
-    if (!(await canAccess("leads:read")))
+    if (!(await canAccess(PERMISSIONS.whatsappSettingsManage)))
         return Response.json({ error: "Forbidden" }, { status: 403 });
     return Response.json(await currentSettings());
 }
 
 export async function PATCH(request: Request) {
-    if (!(await canAccess("leads:write")))
+    if (!(await canAccess(PERMISSIONS.whatsappSettingsManage)))
         return Response.json({ error: "Forbidden" }, { status: 403 });
-    const body = (await request.json().catch(() => null)) as {
-        enabled?: unknown;
-    } | null;
-    if (typeof body?.enabled !== "boolean")
-        return Response.json(
-            { error: "enabled must be a boolean" },
-            { status: 400 },
-        );
+    const parsed = await parseJson(request, whatsappSettingsSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
     const [settings] = await db
         .insert(crmAutomationSettings)
         .values({ id: "default", whatsappAutoReplyEnabled: body.enabled })

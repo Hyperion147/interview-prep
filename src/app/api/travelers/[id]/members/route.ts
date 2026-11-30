@@ -1,53 +1,49 @@
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
+import { travelerGroups } from "@/db/schema/travelers";
 import { travelers } from "@/db/schema/travelers";
 import { canAccess } from "@/lib/auth/authorization";
+import { PERMISSIONS } from "@/lib/auth/permissions";
+import { routeIdSchema } from "@/lib/validation/common";
+import { parseJson, parseValue } from "@/lib/validation/http";
+import { createTravelerSchema } from "@/lib/validation/travelers";
 
 export async function POST(
     request: Request,
     context: { params: Promise<{ id: string }> },
 ) {
-    if (!(await canAccess("leads:write")))
+    if (!(await canAccess(PERMISSIONS.customersWrite)))
         return Response.json({ error: "Forbidden" }, { status: 403 });
-    const { id } = await context.params;
-    const body = await request.json();
-    const fullName = String(body.fullName ?? "").trim();
-    if (!fullName)
-        return Response.json(
-            { error: "Traveler name is required" },
-            { status: 400 },
-        );
+    const parsedParams = parseValue(await context.params, routeIdSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    const { id } = parsedParams.data;
+    const parsed = await parseJson(request, createTravelerSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
+    const [group] = await db
+        .select({ id: travelerGroups.id })
+        .from(travelerGroups)
+        .where(eq(travelerGroups.id, id))
+        .limit(1);
+    if (!group)
+        return Response.json({ error: "Traveler group not found" }, { status: 404 });
+    if (
+        (body.passportLast4 || body.passportCountry || body.passportExpiry) &&
+        !(await canAccess(PERMISSIONS.documentsWrite))
+    )
+        return Response.json({ error: "Forbidden" }, { status: 403 });
     const [traveler] = await db
         .insert(travelers)
         .values({
+            ...body,
             groupId: id,
-            fullName: fullName.slice(0, 160),
-            email:
-                String(body.email ?? "")
-                    .trim()
-                    .toLowerCase()
-                    .slice(0, 254) || null,
-            phone:
-                String(body.phone ?? "")
-                    .trim()
-                    .slice(0, 30) || null,
-            relationship:
-                String(body.relationship ?? "traveler")
-                    .trim()
-                    .slice(0, 60) || "traveler",
-            nationality:
-                String(body.nationality ?? "")
-                    .trim()
-                    .slice(0, 100) || null,
-            passportLast4:
-                String(body.passportLast4 ?? "")
-                    .replace(/\s/g, "")
-                    .slice(-4) || null,
-            passportCountry:
-                String(body.passportCountry ?? "")
-                    .trim()
-                    .slice(0, 100) || null,
+            email: body.email || null,
+            phone: body.phone || null,
+            dateOfBirth: body.dateOfBirth || null,
+            nationality: body.nationality || null,
+            passportLast4: body.passportLast4 || null,
+            passportCountry: body.passportCountry || null,
             passportExpiry: body.passportExpiry || null,
-            preferences: body.preferences ?? {},
         })
         .returning();
     return Response.json(traveler, { status: 201 });

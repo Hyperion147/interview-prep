@@ -52,6 +52,11 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 
 export function useLeads() {
     const [leads, dispatch] = useReducer(reducer, []);
+    async function refreshLead(id: string) {
+        const response = await fetch(`/api/leads/${id}`);
+        if (!response.ok) return;
+        dispatch({ type: "update", payload: normalizeLead(await response.json()) });
+    }
     useEffect(() => {
         let active = true;
         fetch("/api/leads")
@@ -82,11 +87,39 @@ export function useLeads() {
             dispatch({ type: "create", payload: normalizeLead(created) });
         },
         updateLead: async (id: string, draft: LeadDraft) => {
-            const updated = await request<LeadRow>(`/api/leads/${id}`, {
+            const current = leads.find((lead) => lead.id === id);
+            if (!current) throw new Error("Lead no longer exists");
+            const { status: _status, ...editable } = draft;
+            void _status;
+            const response = await fetch(`/api/leads/${id}`, {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(draft),
+                body: JSON.stringify({ ...editable, expectedVersion: current.version }),
             });
+            if (!response.ok) {
+                const data = await response.json().catch(() => null);
+                if (response.status === 409) await refreshLead(id);
+                throw new Error(data?.error ?? "Request failed");
+            }
+            const updated = (await response.json()) as LeadRow;
+            dispatch({ type: "update", payload: normalizeLead(updated) });
+        },
+        commandLead: async (
+            lead: Lead,
+            command: "mark_contacted" | "qualify" | "close_lost" | "reopen",
+            reason?: string,
+        ) => {
+            const response = await fetch(`/api/leads/${lead.id}/commands`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ command, expectedVersion: lead.version, ...(reason ? { reason } : {}) }),
+            });
+            if (!response.ok) {
+                const data = await response.json().catch(() => null);
+                if (response.status === 409) await refreshLead(lead.id);
+                throw new Error(data?.error ?? "Request failed");
+            }
+            const updated = (await response.json()) as LeadRow;
             dispatch({ type: "update", payload: normalizeLead(updated) });
         },
         deleteLead: async (id: string) => {

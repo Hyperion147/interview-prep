@@ -1,4 +1,5 @@
 import {
+    integer,
     index,
     pgEnum,
     pgTable,
@@ -43,6 +44,7 @@ export const followUps = pgTable(
         notes: text("notes"),
         outcome: text("outcome"),
         completedAt: timestamp("completed_at", { withTimezone: true }),
+        version: integer("version").default(1).notNull(),
         createdAt: timestamp("created_at", { withTimezone: true })
             .defaultNow()
             .notNull(),

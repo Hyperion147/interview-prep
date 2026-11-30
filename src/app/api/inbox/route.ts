@@ -4,9 +4,10 @@ import { agents } from "@/db/schema/auth";
 import { leads } from "@/db/schema/leads";
 import { leadAutomation } from "@/db/schema/whatsapp";
 import { canAccess } from "@/lib/auth/authorization";
+import { PERMISSIONS } from "@/lib/auth/permissions";
 
 export async function GET() {
-    if (!(await canAccess("leads:read")))
+    if (!(await canAccess(PERMISSIONS.conversationsRead)))
         return Response.json({ error: "Forbidden" }, { status: 403 });
     const conversations = await db
         .select({

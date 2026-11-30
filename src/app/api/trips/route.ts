@@ -1,35 +1,40 @@
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
+import { domainAuditEvents } from "@/db/schema/audit";
 import { followUps } from "@/db/schema/follow-ups";
 import { leads } from "@/db/schema/leads";
 import { tripWorkflow } from "@/db/schema/trip-workflow";
-import { canAccess } from "@/lib/auth/authorization";
-import { createClient } from "@/lib/supabase/server";
+import { authorizeStaff, type StaffIdentity } from "@/lib/auth/authorization";
+import { getCustomerIdentity, ownsCustomerEmail } from "@/lib/auth/customer-ownership";
+import { PERMISSIONS } from "@/lib/auth/permissions";
+import { parseJson } from "@/lib/validation/http";
+import { tripCommandSchema } from "@/lib/validation/trips";
+import { nextLeadState } from "@/lib/domain/lead-policy";
 
 export async function POST(request: Request) {
-    const body = await request.json().catch(() => null);
-    if (
-        !body ||
-        typeof body.id !== "string" ||
-        !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(body.id)
-    ) {
-        return Response.json({ error: "Invalid lead." }, { status: 400 });
-    }
+    const parsed = await parseJson(request, tripCommandSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
     const { id, action } = body;
+    if (action === "pay")
+        return Response.json(
+            { error: "Payment cannot be recorded without verified financial evidence.", code: "FINANCIAL_VERIFICATION_REQUIRED" },
+            { status: 409 },
+        );
     let customerEmail: string | undefined;
+    let staffActor: StaffIdentity | undefined;
     if (action === "accept") {
-        const supabase = await createClient();
-        const { data } = await supabase.auth.getUser();
-        customerEmail = data.user?.email_confirmed_at
-            ? data.user.email
-            : undefined;
-        if (!customerEmail)
+        const customer = await getCustomerIdentity();
+        customerEmail = customer?.verifiedEmail;
+        if (!customer)
             return Response.json(
                 { error: "Sign in to accept this proposal." },
                 { status: 401 },
             );
-    } else if (!(await canAccess("leads:write"))) {
-        return Response.json({ error: "Forbidden." }, { status: 403 });
+    } else {
+        const authorization = await authorizeStaff(PERMISSIONS.tripsWrite);
+        if (!authorization.allowed) return Response.json({ error: "Forbidden." }, { status: 403 });
+        staffActor = authorization.identity;
     }
 
     try {
@@ -59,7 +64,7 @@ export async function POST(request: Request) {
                     total < 1 ||
                     total > 1_000_000_000 ||
                     !(dueAt.getTime() > Date.now()) ||
-                    !["new", "contacted", "qualified"].includes(lead.status) ||
+                    nextLeadState(lead.status, "proposal_created") !== "proposal_sent" ||
                     !lead.email.trim()
                 )
                     return false;
@@ -86,8 +91,16 @@ export async function POST(request: Request) {
                     .set({
                         status: "proposal_sent",
                         estimatedValue: String(total),
+                        nextFollowUpAt: new Date(Date.now() + 2 * 86400000),
+                        version: sql`${leads.version} + 1`,
+                        updatedAt: new Date(),
                     })
                     .where(eq(leads.id, id));
+                await tx.insert(domainAuditEvents).values({
+                    entityType: "lead", entityId: id, command: "proposal_created",
+                    previousState: { status: lead.status, version: lead.version }, newState: { status: "proposal_sent", version: lead.version + 1 },
+                    actorAuthUserId: staffActor?.authUserId, actorRole: staffActor?.role ?? "system",
+                });
                 return true;
             }
             if (!trip) return false;
@@ -96,14 +109,22 @@ export async function POST(request: Request) {
             if (
                 action === "accept" &&
                 trip.stage === "proposed" &&
-                customerEmail?.toLowerCase() === trip.customerEmail
+                customerEmail &&
+                ownsCustomerEmail(
+                    { authUserId: "verified-session", verifiedEmail: customerEmail },
+                    trip.customerEmail,
+                )
             ) {
                 stage = "accepted";
                 task = {
                     title: "Confirm suppliers and book accepted trip",
                     scheduledAt: new Date(),
                 };
-            } else if (action === "book" && trip.stage === "accepted") {
+            } else if (
+                action === "book" &&
+                trip.stage === "accepted" &&
+                nextLeadState(lead.status, "booking_confirmed") === "won"
+            ) {
                 stage = "booked";
                 task = {
                     title: "Follow up on trip payment",
@@ -116,11 +137,21 @@ export async function POST(request: Request) {
                 };
                 await tx
                     .update(leads)
-                    .set({ status: "won", nextFollowUpAt: null })
+                    .set({ status: "won", nextFollowUpAt: null, version: sql`${leads.version} + 1`, updatedAt: new Date() })
                     .where(eq(leads.id, id));
+                await tx.insert(domainAuditEvents).values({
+                    entityType: "lead", entityId: id, command: "booking_confirmed",
+                    previousState: { status: lead.status, version: lead.version }, newState: { status: "won", version: lead.version + 1 },
+                    actorAuthUserId: staffActor?.authUserId, actorRole: staffActor?.role ?? "system",
+                });
                 await tx
                     .update(followUps)
-                    .set({ status: "cancelled" })
+                    .set({
+                        status: "cancelled",
+                        outcome: "Superseded by confirmed booking",
+                        version: sql`${followUps.version} + 1`,
+                        updatedAt: new Date(),
+                    })
                     .where(
                         and(
                             eq(followUps.leadId, id),
@@ -128,15 +159,19 @@ export async function POST(request: Request) {
                             ne(followUps.id, trip.reminderId ?? id),
                         ),
                     );
-            } else if (action === "pay" && trip.stage === "booked") {
-                stage = "paid";
             } else {
                 return false;
             }
             if (trip.reminderId)
                 await tx
                     .update(followUps)
-                    .set({ status: "completed", completedAt: new Date() })
+                    .set({
+                        status: "completed",
+                        outcome: "Trip workflow advanced",
+                        completedAt: new Date(),
+                        version: sql`${followUps.version} + 1`,
+                        updatedAt: new Date(),
+                    })
                     .where(
                         and(
                             eq(followUps.id, trip.reminderId),

@@ -1,30 +1,23 @@
 import { db } from "@/db";
 import { leadAutomation } from "@/db/schema/whatsapp";
 import { canAccess } from "@/lib/auth/authorization";
+import { PERMISSIONS } from "@/lib/auth/permissions";
+import { automationUpdateSchema } from "@/lib/validation/communications";
+import { routeIdSchema } from "@/lib/validation/common";
+import { parseJson, parseValue } from "@/lib/validation/http";
 
 export async function PATCH(
     request: Request,
     context: { params: Promise<{ id: string }> },
 ) {
-    if (!(await canAccess("leads:write")))
+    if (!(await canAccess(PERMISSIONS.aiManage)))
         return Response.json({ error: "Forbidden" }, { status: 403 });
-    const { id } = await context.params;
-    const body = (await request.json().catch(() => null)) as {
-        autoReplyEnabled?: unknown;
-        handoffRequired?: unknown;
-        markViewed?: unknown;
-    } | null;
-    if (
-        !body ||
-        (typeof body.autoReplyEnabled !== "boolean" &&
-            typeof body.handoffRequired !== "boolean" &&
-            body.markViewed !== true)
-    ) {
-        return Response.json(
-            { error: "Invalid automation settings" },
-            { status: 400 },
-        );
-    }
+    const parsedParams = parseValue(await context.params, routeIdSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    const { id } = parsedParams.data;
+    const parsed = await parseJson(request, automationUpdateSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
     const values = {
         ...(typeof body.autoReplyEnabled === "boolean"
             ? { autoReplyEnabled: body.autoReplyEnabled }

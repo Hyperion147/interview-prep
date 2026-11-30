@@ -3,6 +3,8 @@ import { db } from "@/db";
 import { leads } from "@/db/schema/leads";
 import { leadAutomation } from "@/db/schema/whatsapp";
 import { canAccess } from "@/lib/auth/authorization";
+import { parseJson } from "@/lib/validation/http";
+import { createLeadSchema } from "@/lib/validation/leads";
 
 export async function GET() {
     if (!(await canAccess("leads:read")))
@@ -10,6 +12,7 @@ export async function GET() {
     const rows = await db
         .select({
             id: leads.id,
+            version: leads.version,
             fullName: leads.fullName,
             email: leads.email,
             phone: leads.phone,
@@ -49,7 +52,9 @@ export async function GET() {
 export async function POST(request: Request) {
     if (!(await canAccess("leads:write")))
         return Response.json({ error: "Forbidden" }, { status: 403 });
-    const body = await request.json();
+    const parsed = await parseJson(request, createLeadSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
     try {
         const [created] = await db
             .insert(leads)
@@ -60,12 +65,10 @@ export async function POST(request: Request) {
                 destination: body.destination,
                 status: body.status ?? "new",
                 source: body.source ?? "website",
-                travelers: Number(body.travelers ?? 1),
-                estimatedValue: String(body.estimatedValue ?? 0),
-                notes: body.notes ? body.notes : null,
-                nextFollowUpAt: body.nextFollowUpAt
-                    ? new Date(body.nextFollowUpAt)
-                    : null,
+                travelers: body.travelers,
+                estimatedValue: String(body.estimatedValue),
+                notes: body.notes,
+                nextFollowUpAt: body.nextFollowUpAt ? new Date(body.nextFollowUpAt) : null,
             })
             .returning();
         return Response.json(created, { status: 201 });
@@ -73,7 +76,7 @@ export async function POST(request: Request) {
         console.error("Failed to create lead:", error);
         return Response.json(
             { error: "Failed to create lead" },
-            { status: 400 },
+            { status: 500 },
         );
     }
 }

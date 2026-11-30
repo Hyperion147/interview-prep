@@ -18,23 +18,26 @@ import {
 } from "lucide-react";
 import { signOut } from "@/app/auth/actions";
 import { AuthSubmitButton } from "@/components/auth-submit-button";
+import { PERMISSIONS, type Permission } from "@/lib/auth/permissions";
+import { hasAnyStaffPermission } from "@/lib/auth/policy";
 
 const workspace = [
-    { href: "/admin", label: "Overview", icon: LayoutDashboard },
-    { href: "/admin/inbox", label: "Inbox", icon: Inbox },
-    { href: "/admin/leads", label: "Leads", icon: UsersRound },
-    { href: "/admin/clients", label: "Travelers", icon: ContactRound },
-    { href: "/admin/follow-up", label: "Follow-ups", icon: CalendarClock },
-    { href: "/admin/trips", label: "Trips", icon: Briefcase },
+    { href: "/admin", label: "Overview", icon: LayoutDashboard, permissions: [] },
+    { href: "/admin/inbox", label: "Inbox", icon: Inbox, permissions: [PERMISSIONS.conversationsRead] },
+    { href: "/admin/leads", label: "Leads", icon: UsersRound, permissions: [PERMISSIONS.leadsRead] },
+    { href: "/admin/clients", label: "Travelers", icon: ContactRound, permissions: [PERMISSIONS.customersRead] },
+    { href: "/admin/follow-up", label: "Follow-ups", icon: CalendarClock, permissions: [PERMISSIONS.followUpsManage] },
+    { href: "/admin/trips", label: "Trips", icon: Briefcase, permissions: [PERMISSIONS.tripsRead, PERMISSIONS.tripsWrite] },
 ];
 const operations = [
-    { href: "/admin/visas", label: "Visas", icon: MapPin },
-    { href: "/admin/packages", label: "Packages", icon: Package },
-    { href: "/admin/agents", label: "Agents", icon: UserCog },
+    { href: "/admin/visas", label: "Visas", icon: MapPin, permissions: [PERMISSIONS.visasManage] },
+    { href: "/admin/packages", label: "Packages", icon: Package, permissions: [PERMISSIONS.packagesManage] },
+    { href: "/admin/agents", label: "Agents", icon: UserCog, permissions: [PERMISSIONS.agentsManage] },
 ];
 
-export function AdminSidebar({ role }: { role: "admin" | "agent" }) {
+export function AdminSidebar({ role, permissions }: { role: "admin" | "agent"; permissions: string[] }) {
     const pathname = usePathname();
+    const identity = { role, permissions };
 
     return (
         <aside className="flex flex-col border-b border-slate-200 bg-white lg:sticky lg:top-0 lg:h-dvh lg:border-r lg:border-b-0">
@@ -57,10 +60,10 @@ export function AdminSidebar({ role }: { role: "admin" | "agent" }) {
                     <div key={group.label} className="flex gap-1 lg:block lg:space-y-1">
                     <p className="hidden px-3 pb-1 text-xs font-semibold text-slate-500 lg:block">{group.label}</p>
                     {group.items
-                    .filter(
-                        (item) =>
-                            role === "admin" || item.href !== "/admin/agents",
-                    )
+                    .filter((item) => item.permissions.length === 0 || hasAnyStaffPermission(
+                        { authConfigured: true, identity },
+                        item.permissions as Permission[],
+                    ))
                     .map((item) => {
                         const active =
                             item.href === "/admin"

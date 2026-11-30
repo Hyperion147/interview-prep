@@ -17,7 +17,6 @@ import {
     Phone,
     Plus,
     Search,
-    Trash2,
     Users,
     Video,
     X,
@@ -120,7 +119,18 @@ function FollowUpForm({
                 {
                     method: item ? "PATCH" : "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(draft),
+                    body: JSON.stringify(
+                        item
+                            ? {
+                                  leadId: draft.leadId,
+                                  title: draft.title,
+                                  channel: draft.channel,
+                                  priority: draft.priority,
+                                  notes: draft.notes,
+                                  expectedVersion: item.version,
+                              }
+                            : draft,
+                    ),
                 },
             );
             const data = await response.json();
@@ -159,7 +169,7 @@ function FollowUpForm({
                         options={[{value:"",label:"Unassigned"},...leads.map(lead=>({value:lead.id,label:`${lead.fullName} · ${lead.email}`}))]}
                     />
                 </Field>
-                <Field label="Schedule">
+                {!item && <Field label="Schedule">
                     <Input
                         className={input}
                         type="datetime-local"
@@ -167,7 +177,7 @@ function FollowUpForm({
                         value={draft.scheduledAt}
                         onChange={(e) => set("scheduledAt", e.target.value)}
                     />
-                </Field>
+                </Field>}
                 <Field label="Channel">
                     <SelectField
                         className="h-10 capitalize"
@@ -184,14 +194,6 @@ function FollowUpForm({
                         options={followUpPriorities.map(value=>({value,label:value}))}
                     />
                 </Field>
-                <Field label="Status">
-                    <SelectField
-                        className="h-10 capitalize"
-                        value={draft.status}
-                        onValueChange={(value) => set("status", value as FollowUpDraft["status"])}
-                        options={followUpStatuses.map(value=>({value,label:value}))}
-                    />
-                </Field>
                 <div className="sm:col-span-2">
                     <Field label="Notes">
                         <Textarea
@@ -202,18 +204,6 @@ function FollowUpForm({
                         />
                     </Field>
                 </div>
-                {draft.status === "completed" && (
-                    <div className="sm:col-span-2">
-                        <Field label="Outcome">
-                            <Textarea
-                                className={`${input} h-20 py-2`}
-                                value={draft.outcome ?? ""}
-                                onChange={(e) => set("outcome", e.target.value)}
-                                placeholder="Record the result of this follow-up"
-                            />
-                        </Field>
-                    </div>
-                )}
             </div>
             {error && (
                 <p className="mx-6 mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
@@ -302,14 +292,30 @@ export function FollowUpManagement() {
             ),
         [items, search, status],
     );
-    async function remove(item: FollowUp) {
-        if (!window.confirm(`Delete “${item.title}”?`)) return;
-        const response = await fetch(`/api/follow-ups/${item.id}`, {
-            method: "DELETE",
+    async function runCommand(item: FollowUp, command: "complete" | "cancel" | "reopen" | "reschedule") {
+        const promptText = command === "complete" ? "What was the outcome?" : command === "reschedule" ? "Why is this being rescheduled?" : command === "cancel" ? "Why is this follow-up being cancelled?" : "Why is this follow-up being reopened?";
+        const reason = window.prompt(promptText)?.trim();
+        if (!reason) return;
+        let scheduledAt: string | undefined;
+        if (command === "reschedule") {
+            scheduledAt = window.prompt("New date and time (YYYY-MM-DDTHH:mm)", toLocalInput(item.scheduledAt))?.trim();
+            if (!scheduledAt) return;
+        }
+        const response = await fetch(`/api/follow-ups/${item.id}/commands`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                command,
+                expectedVersion: item.version,
+                ...(command === "complete" ? { outcome: reason } : { reason }),
+                ...(scheduledAt ? { scheduledAt } : {}),
+            }),
         });
-        if (response.ok)
-            setItems((old) => old.filter((row) => row.id !== item.id));
-        else setError("Unable to delete follow-up");
+        if (response.ok) await load();
+        else if (response.status === 409) {
+            setError("This follow-up changed. The latest version has been loaded.");
+            await load();
+        }
     }
     if (loading) return <AdminSkeleton label="Loading follow-ups" />;
 
@@ -441,48 +447,24 @@ export function FollowUpManagement() {
                                         </p>
                                     </div>
                                     <div className="flex items-center gap-1 self-end sm:self-auto">
-                                        {item.status !== "completed" && (
+                                        {["scheduled", "missed"].includes(item.status) && (
                                             <Button
                                                 title="Mark completed"
-                                                onClick={async () => {
-                                                    const response =
-                                                        await fetch(
-                                                            `/api/follow-ups/${item.id}`,
-                                                            {
-                                                                method: "PATCH",
-                                                                headers: {
-                                                                    "Content-Type":
-                                                                        "application/json",
-                                                                },
-                                                                body: JSON.stringify(
-                                                                    {
-                                                                        ...item,
-                                                                        status: "completed",
-                                                                    },
-                                                                ),
-                                                            },
-                                                        );
-                                                    if (response.ok)
-                                                        void load();
-                                                }}
+                                                onClick={() => void runCommand(item, "complete")}
                                                 className="rounded-lg p-2 text-slate-400 hover:bg-emerald-50 hover:text-emerald-600"
                                             >
                                                 <CheckCircle2 className="size-4" />
                                             </Button>
                                         )}
+                                        {["scheduled", "missed"].includes(item.status) && <Button title="Reschedule" onClick={() => void runCommand(item, "reschedule")} className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600"><CalendarClock className="size-4" /></Button>}
+                                        {["scheduled", "missed"].includes(item.status) && <Button title="Cancel" onClick={() => void runCommand(item, "cancel")} className="rounded-lg p-2 text-slate-400 hover:bg-amber-50 hover:text-amber-700"><X className="size-4" /></Button>}
+                                        {["completed", "cancelled", "missed"].includes(item.status) && <Button title="Reopen" onClick={() => void runCommand(item, "reopen")} className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600"><Plus className="size-4" /></Button>}
                                         <Button
                                             title="Edit"
                                             onClick={() => setEditing(item)}
                                             className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600"
                                         >
                                             <Pencil className="size-4" />
-                                        </Button>
-                                        <Button
-                                            title="Delete"
-                                            onClick={() => remove(item)}
-                                            className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                                        >
-                                            <Trash2 className="size-4" />
                                         </Button>
                                     </div>
                                 </article>

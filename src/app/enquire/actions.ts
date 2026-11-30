@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { captureEnquiry } from "@/lib/crm/intake";
 import { createClient } from "@/lib/supabase/server";
+import { enquirySchema } from "@/lib/validation/leads";
 
 export async function submitEnquiry(form: FormData) {
     const supabase = await createClient();
@@ -13,20 +14,15 @@ export async function submitEnquiry(form: FormData) {
     const name = String(form.get("name") ?? "").trim();
     const phone = String(form.get("phone") ?? "").trim();
     const destination = String(form.get("destination") ?? "").trim();
-    if (
-        !name ||
-        name.length > 160 ||
-        !/^\+[1-9]\d{6,14}$/.test(phone) ||
-        !destination ||
-        destination.length > 120
-    )
-        redirect("/enquire?result=invalid");
-    await captureEnquiry({
+    const parsed = enquirySchema.safeParse({
         fullName: name,
         phone,
         destination,
         email: user.email,
         source: "website",
     });
+    if (!parsed.success || !parsed.data.destination)
+        redirect("/enquire?result=invalid");
+    await captureEnquiry(parsed.data);
     redirect("/enquire?result=sent");
 }

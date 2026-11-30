@@ -3,6 +3,10 @@ import { db } from "@/db";
 import { agents } from "@/db/schema/auth";
 import { requireAdmin } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { sanitizeAgentPermissions } from "@/lib/auth/permissions";
+import { updateAgentSchema } from "@/lib/validation/agents";
+import { routeIdSchema } from "@/lib/validation/common";
+import { parseJson, parseValue } from "@/lib/validation/http";
 
 export async function PATCH(
     request: Request,
@@ -13,17 +17,18 @@ export async function PATCH(
             { error: "Admin access required" },
             { status: 403 },
         );
-    const { id } = await params;
-    const body = await request.json();
+    const parsedParams = parseValue(await params, routeIdSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    const { id } = parsedParams.data;
+    const parsed = await parseJson(request, updateAgentSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
     const [updated] = await db
         .update(agents)
         .set({
-            fullName: String(body.fullName).trim(),
-            phone: body.phone ? String(body.phone) : null,
-            status: body.status,
-            permissions: Array.isArray(body.permissions)
-                ? body.permissions.map(String)
-                : [],
+            ...body,
+            ...(body.phone !== undefined ? { phone: body.phone || null } : {}),
+            ...(body.permissions !== undefined ? { permissions: sanitizeAgentPermissions(body.permissions) } : {}),
             updatedAt: new Date(),
         })
         .where(eq(agents.id, id))
@@ -42,7 +47,9 @@ export async function DELETE(
             { error: "Admin access required" },
             { status: 403 },
         );
-    const { id } = await params;
+    const parsedParams = parseValue(await params, routeIdSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    const { id } = parsedParams.data;
     const [agent] = await db
         .select()
         .from(agents)

@@ -35,13 +35,13 @@ Copy `.env.example` to `.env`. Keep `.env` out of version control.
 
 ## Database initialization
 
-Push the table definitions first:
+For a new empty database, apply the committed migrations:
 
 ```bash
-pnpm db:push
+pnpm db:migrate
 ```
 
-Then apply the workflow SQL in this order when setting up a fresh environment:
+The scripts below are retained as legacy setup history from before controlled Drizzle migrations:
 
 1. `sql/secure-crm-rls.sql`
 2. `sql/whatsapp-events.sql`
@@ -52,13 +52,9 @@ Then apply the workflow SQL in this order when setting up a fresh environment:
 7. `sql/trip-workflow.sql`
 8. `sql/traveler-portal-visa-workflow.sql`
 
-Apply each file through the Supabase SQL editor, or with a PostgreSQL client:
+Do not apply these files after running the Drizzle baseline; their objects are represented by the schema and baseline migration. Existing Supabase databases created with the legacy workflow must use the reconciliation and baseline-adoption procedure in [database-migrations.md](./database-migrations.md). Never run the baseline migration over existing objects.
 
-```bash
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/secure-crm-rls.sql
-```
-
-The files are designed for the project schema and should be reviewed before applying them to an existing production database.
+Before committing a schema change, run `pnpm db:generate`, add its operational metadata to `drizzle/migration-manifest.json`, and validate it with `pnpm db:check-drift`.
 
 ## Authentication configuration
 
@@ -100,6 +96,7 @@ Run all validation commands:
 
 ```bash
 pnpm exec tsc --noEmit
+pnpm db:check-drift
 pnpm lint
 pnpm test
 pnpm build

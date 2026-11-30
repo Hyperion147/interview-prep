@@ -1,44 +1,31 @@
-import { eq } from "drizzle-orm";
-import { db } from "@/db";
-import { travelerDocuments } from "@/db/schema/travelers";
-import { canAccess } from "@/lib/auth/authorization";
+import { authorizeStaff } from "@/lib/auth/authorization";
+import { PERMISSIONS } from "@/lib/auth/permissions";
+import { documentRouteIdSchema } from "@/lib/validation/common";
+import { parseJson, parseValue } from "@/lib/validation/http";
+import { updateDocumentSchema } from "@/lib/validation/travelers";
+import { domainErrorResponse } from "@/lib/domain/errors";
+import { executeTravelerDocumentCommand } from "@/lib/domain/visa-documents";
 
 export async function PATCH(
     request: Request,
     context: { params: Promise<{ documentId: string }> },
 ) {
-    if (!(await canAccess("leads:write")))
+    const authorization = await authorizeStaff(PERMISSIONS.documentsWrite);
+    if (!authorization.allowed)
         return Response.json({ error: "Forbidden" }, { status: 403 });
-    const { documentId } = await context.params;
-    const body = await request.json();
-    const statuses = [
-        "requested",
-        "uploaded",
-        "approved",
-        "rejected",
-        "expired",
-    ] as const;
-    if (!statuses.includes(body.status))
-        return Response.json(
-            { error: "Invalid document status" },
-            { status: 400 },
-        );
-    const [document] = await db
-        .update(travelerDocuments)
-        .set({
-            status: body.status,
-            rejectionReason:
-                body.status === "rejected"
-                    ? String(
-                          body.rejectionReason ??
-                              "Please upload a clearer document",
-                      ).slice(0, 1000)
-                    : null,
-            updatedAt: new Date(),
-        })
-        .where(eq(travelerDocuments.id, documentId))
-        .returning();
-    return document
-        ? Response.json(document)
-        : Response.json({ error: "Document not found" }, { status: 404 });
+    const parsedParams = parseValue(await context.params, documentRouteIdSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    const { documentId } = parsedParams.data;
+    const parsed = await parseJson(request, updateDocumentSchema);
+    if (!parsed.ok) return parsed.response;
+    const body = parsed.data;
+    try {
+        return Response.json(await executeTravelerDocumentCommand(documentId, body, {
+            actor: authorization.identity,
+            correlationId: request.headers.get("x-request-id")?.slice(0, 120),
+        }));
+    } catch (error) {
+        try { return domainErrorResponse(error); }
+        catch { return Response.json({ error: "Unable to review document", code: "INTERNAL_ERROR" }, { status: 500 }); }
+    }
 }

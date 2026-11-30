@@ -6,7 +6,16 @@ export async function proxy(request: NextRequest) {
     const key =
         process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    if (!url || !key) return NextResponse.next();
+    if (!url || !key) {
+        if (request.nextUrl.pathname.startsWith("/admin")) {
+            const login = request.nextUrl.clone();
+            login.pathname = "/auth/login";
+            login.searchParams.set("audience", "staff");
+            login.searchParams.set("error", "Authentication is not configured");
+            return NextResponse.redirect(login);
+        }
+        return NextResponse.next();
+    }
     let response = NextResponse.next({ request });
     const supabase = createServerClient(url, key, {
         cookies: {

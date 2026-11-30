@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "tag": "0000_pale_wolf_cub",
+      "file": "0000_pale_wolf_cub.sql",
+      "sha256": "68a3bdec40ea781f35f0d93d6a501d9ae004a08429ec5b59aeaa27fae70e9140",
+      "purpose": "Create the current TravelDesk schema as the controlled baseline for clean environments.",
+      "rollbackStrategy": "Clean environments may drop and recreate the database. Existing environments must restore from backup; this baseline is not replayed or rolled back there.",
+      "existingDatabaseStrategy": "Reconcile the existing schema against this snapshot, back up the database, and baseline the Drizzle journal only after every object is verified. Never execute this CREATE baseline over an existing TravelDesk database."
+    },
+    {
+      "tag": "0001_slow_sabra",
+      "file": "0001_slow_sabra.sql",
+      "sha256": "bf3510452b19760225e618d167b0a91d48c052b1389ed9282d7cb09cea9e3e59",
+      "purpose": "Add optimistic versions for leads and follow-ups and an append-only domain transition audit table.",
+      "rollbackStrategy": "Roll forward whenever possible. Before rollback, export domain_audit_events; then drop only the audit table and version columns if no deployed application depends on them.",
+      "existingDatabaseStrategy": "Adds non-null version columns with a constant default of 1, preserving every existing row, and creates an initially empty audit table and indexes. Apply through the controlled migration runner after backup."
+    },
+    {
+      "tag": "0002_overjoyed_the_liberteens",
+      "file": "0002_overjoyed_the_liberteens.sql",
+      "sha256": "d8354fea75af2a47fb2a73005ef9f2202d916ff84e8aa87812de9632bd050a04",
+      "purpose": "Separate visa operational lifecycle from customer visibility and add optimistic versions and reviewer metadata to visa and document aggregates.",
+      "rollbackStrategy": "Roll forward. PostgreSQL enum values cannot be safely removed in place; before any table-column rollback, export reviewer and audit history and deploy code that no longer depends on the added columns.",
+      "existingDatabaseStrategy": "Preserves all records, assigns version 1 defaults, leaves review metadata nullable, and marks legacy published visa rows customer-visible. Legacy processed and published enum values remain supported for compatibility."
+    },
+    {
+      "tag": "0003_hard_doorman",
+      "file": "0003_hard_doorman.sql",
+      "sha256": "3a86edc8ee05273c6db4b4df834a0a971d4f4c9435a4472314751163ad0f5643",
+      "purpose": "Add an explicit under-review state to traveler document metadata so review cannot jump directly from received to approved.",
+      "rollbackStrategy": "Roll forward because PostgreSQL enum values cannot be removed safely while rows may use them.",
+      "existingDatabaseStrategy": "Adds a non-destructive enum value; existing traveler document rows retain their current status."
+    }
+  ]
+}

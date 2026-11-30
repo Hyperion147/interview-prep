@@ -2,6 +2,8 @@ import { desc } from "drizzle-orm";
 import { db } from "@/db";
 import { travelPackages } from "@/db/schema/packages";
 import { canAccess } from "@/lib/auth/authorization";
+import { parseJson } from "@/lib/validation/http";
+import { createPackageSchema } from "@/lib/validation/packages";
 
 const categories = ["domestic", "international"] as const;
 const statuses = ["draft", "active", "inactive"] as const;
@@ -80,15 +82,18 @@ export async function POST(request: Request) {
     if (!(await canAccess("packages:manage")))
         return Response.json({ error: "Forbidden" }, { status: 403 });
     try {
+        const parsed = await parseJson(request, createPackageSchema);
+        if (!parsed.ok) return parsed.response;
+        const body = parsed.data;
         const [created] = await db
             .insert(travelPackages)
-            .values(packageValues(await request.json()))
+            .values(packageValues({ ...body, locationLabel: body.locationLabel ?? `${body.city}, ${body.state}` }))
             .returning();
         return Response.json(created, { status: 201 });
     } catch (error) {
         const message =
             error instanceof Error ? error.message : "Unable to create package";
         console.error("POST /api/packages failed", error);
-        return Response.json({ error: message }, { status: 400 });
+        return Response.json({ error: message }, { status: 500 });
     }
 }
