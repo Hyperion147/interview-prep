@@ -1,12 +1,16 @@
 "use client";
+import { Input } from "@/components/ui/input";
 
+import { adminRequest as fetch } from "@/lib/crm/admin-request";
+import { AGENT_PERMISSION_OPTIONS } from "@/lib/auth/permissions";
+
+import { Button } from "@/components/ui/button";
 import { FormEvent, useEffect, useState } from "react";
 import {
     KeyRound,
     Pencil,
     Plus,
     ShieldCheck,
-    Trash2,
     UserCog,
     X,
 } from "lucide-react";
@@ -19,14 +23,12 @@ type Agent = {
     status: "invited" | "active" | "suspended";
     permissions: string[];
     createdAt: string;
+    version: number;
+    activeGroups: number;
+    openConversations: number;
+    handoffs: number;
 };
-const availablePermissions = [
-    "leads:read",
-    "leads:write",
-    "follow-ups:manage",
-    "visas:manage",
-    "packages:manage",
-];
+const availablePermissions = AGENT_PERMISSION_OPTIONS;
 const input =
     "h-10 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-blue-500";
 
@@ -61,15 +63,27 @@ function AgentForm({
         event.preventDefault();
         setSaving(true);
         setError("");
-        const response = await fetch(
+        let response = await fetch(
             agent ? `/api/agents/${agent.id}` : "/api/agents",
             {
                 method: agent ? "PATCH" : "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(form),
+                body: JSON.stringify(
+                    agent
+                        ? {
+                              fullName: form.fullName,
+                              phone: form.phone || null,
+                              expectedVersion: agent.version,
+                          }
+                        : { fullName: form.fullName, email: form.email, phone: form.phone, password: form.password, permissions: form.permissions },
+                ),
             },
         );
-        const data = await response.json();
+        let data = await response.json();
+        if (response.ok && agent && JSON.stringify(agent.permissions) !== JSON.stringify(form.permissions)) {
+            response = await fetch(`/api/agents/${agent.id}/commands`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ command: "update_permissions", expectedVersion: data.version, permissions: form.permissions, reason: "Administrator updated assigned capabilities" }) });
+            data = await response.json();
+        }
         if (response.ok) saved();
         else setError(data.error ?? "Unable to save agent");
         setSaving(false);
@@ -81,7 +95,7 @@ function AgentForm({
                     <span className="mb-1.5 block text-sm font-medium">
                         Full name
                     </span>
-                    <input
+                    <Input
                         className={input}
                         required
                         value={form.fullName}
@@ -94,7 +108,7 @@ function AgentForm({
                     <span className="mb-1.5 block text-sm font-medium">
                         Email
                     </span>
-                    <input
+                    <Input
                         className={input}
                         disabled={Boolean(agent)}
                         type="email"
@@ -109,7 +123,7 @@ function AgentForm({
                     <span className="mb-1.5 block text-sm font-medium">
                         Phone
                     </span>
-                    <input
+                    <Input
                         className={input}
                         value={form.phone}
                         onChange={(e) =>
@@ -117,32 +131,12 @@ function AgentForm({
                         }
                     />
                 </label>
-                {agent ? (
-                    <label>
-                        <span className="mb-1.5 block text-sm font-medium">
-                            Status
-                        </span>
-                        <select
-                            className={`${input} capitalize`}
-                            value={form.status}
-                            onChange={(e) =>
-                                setForm({
-                                    ...form,
-                                    status: e.target.value as Agent["status"],
-                                })
-                            }
-                        >
-                            <option>active</option>
-                            <option>suspended</option>
-                            <option>invited</option>
-                        </select>
-                    </label>
-                ) : (
+                {!agent && (
                     <label>
                         <span className="mb-1.5 block text-sm font-medium">
                             Temporary password
                         </span>
-                        <input
+                        <Input
                             className={input}
                             type="password"
                             minLength={8}
@@ -164,7 +158,7 @@ function AgentForm({
                                 className="flex items-center gap-2 rounded-lg border p-3 text-sm"
                                 key={value}
                             >
-                                <input
+                                <Input
                                     type="checkbox"
                                     checked={form.permissions.includes(value)}
                                     onChange={() => permission(value)}
@@ -181,14 +175,15 @@ function AgentForm({
                 </p>
             )}
             <div className="flex justify-end gap-3 border-t bg-slate-50 px-6 py-4">
-                <button
+                <Button
                     type="button"
                     onClick={close}
                     className="rounded-lg border bg-white px-4 py-2 text-sm font-semibold"
                 >
                     Cancel
-                </button>
-                <button
+                </Button>
+                <Button
+                    type="submit"
                     disabled={saving}
                     className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
                 >
@@ -197,7 +192,7 @@ function AgentForm({
                         : agent
                           ? "Save authorization"
                           : "Create agent"}
-                </button>
+                </Button>
             </div>
         </form>
     );
@@ -219,15 +214,12 @@ export function AgentManagement() {
         }, 0);
         return () => window.clearTimeout(timer);
     }, []);
-    async function remove(agent: Agent) {
-        if (!confirm(`Delete ${agent.fullName}'s account and authorization?`))
-            return;
-        const response = await fetch(`/api/agents/${agent.id}`, {
-            method: "DELETE",
-        });
-        if (response.ok)
-            setAgents((old) => old.filter((item) => item.id !== agent.id));
-        else setError((await response.json()).error);
+    async function lifecycle(agent: Agent) {
+        const command = agent.status === "active" ? "suspend" : agent.status === "suspended" ? "reactivate" : "activate";
+        const reason = command === "activate" ? undefined : prompt(`Reason to ${command} ${agent.fullName}?`)?.trim();
+        if (command !== "activate" && !reason) return;
+        const response = await fetch(`/api/agents/${agent.id}/commands`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ command, expectedVersion: agent.version, ...(reason ? { reason } : {}) }) });
+        if (response.ok) await load(); else setError((await response.json()).error);
     }
     return (
         <main className="min-h-screen bg-slate-50">
@@ -246,13 +238,13 @@ export function AgentManagement() {
                             capability.
                         </p>
                     </div>
-                    <button
+                    <Button
                         onClick={() => setEditing("new")}
                         className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white"
                     >
                         <Plus className="size-4" />
                         Create agent
-                    </button>
+                    </Button>
                 </div>
                 {error && (
                     <p className="mb-5 rounded-xl bg-amber-50 p-4 text-sm text-amber-800">
@@ -298,22 +290,17 @@ export function AgentManagement() {
                                             </span>
                                         ))}
                                     </div>
+                                    <p className="mt-2 text-xs text-slate-500">{agent.activeGroups} active groups · {agent.openConversations} open conversations · {agent.handoffs} handoffs</p>
                                 </div>
                                 <div className="flex gap-1 self-end sm:self-auto">
-                                    <button
+                                    <Button
                                         title="Edit authorization"
                                         onClick={() => setEditing(agent)}
                                         className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600"
                                     >
                                         <Pencil className="size-4" />
-                                    </button>
-                                    <button
-                                        title="Delete agent"
-                                        onClick={() => remove(agent)}
-                                        className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                                    >
-                                        <Trash2 className="size-4" />
-                                    </button>
+                                    </Button>
+                                    <Button title={agent.status === "active" ? "Suspend agent" : "Activate agent"} onClick={() => lifecycle(agent)} variant="outline" size="sm">{agent.status === "active" ? "Suspend" : "Activate"}</Button>
                                 </div>
                             </article>
                         ))}
@@ -361,9 +348,9 @@ export function AgentManagement() {
                                     Admin-only staff management.
                                 </p>
                             </div>
-                            <button onClick={() => setEditing(null)}>
+                            <Button onClick={() => setEditing(null)}>
                                 <X className="size-5" />
-                            </button>
+                            </Button>
                         </div>
                         <AgentForm
                             agent={editing === "new" ? null : editing}

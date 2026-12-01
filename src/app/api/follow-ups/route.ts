@@ -2,16 +2,22 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { followUps } from "@/db/schema/follow-ups";
 import { leads } from "@/db/schema/leads";
-import { followUpValues } from "@/lib/follow-up-values";
-import { canAccess } from "@/lib/auth/authorization";
+import { authorizeStaff } from "@/lib/auth/authorization";
+import { PERMISSIONS } from "@/lib/auth/permissions";
+import { createFollowUpSchema } from "@/lib/validation/follow-ups";
+import { parseJson } from "@/lib/validation/http";
+import { scheduleFollowUp } from "@/lib/domain/follow-ups";
+import { domainErrorResponse } from "@/lib/domain/errors";
 
 export async function GET() {
-    if (!(await canAccess("follow-ups:manage")))
+    const authorization = await authorizeStaff(PERMISSIONS.followUpsManage);
+    if (!authorization.allowed)
         return Response.json({ error: "Forbidden" }, { status: 403 });
     try {
         const rows = await db
             .select({
                 id: followUps.id,
+                version: followUps.version,
                 leadId: followUps.leadId,
                 leadName: leads.fullName,
                 leadEmail: leads.email,
@@ -20,6 +26,7 @@ export async function GET() {
                 status: followUps.status,
                 channel: followUps.channel,
                 priority: followUps.priority,
+                category: followUps.category,
                 notes: followUps.notes,
                 outcome: followUps.outcome,
                 completedAt: followUps.completedAt,
@@ -39,19 +46,23 @@ export async function GET() {
     }
 }
 export async function POST(request: Request) {
-    if (!(await canAccess("follow-ups:manage")))
+    const authorization = await authorizeStaff(PERMISSIONS.followUpsManage);
+    if (!authorization.allowed)
         return Response.json({ error: "Forbidden" }, { status: 403 });
     try {
-        const [created] = await db
-            .insert(followUps)
-            .values(followUpValues(await request.json()))
-            .returning();
+        const parsed = await parseJson(request, createFollowUpSchema);
+        if (!parsed.ok) return parsed.response;
+        const body = parsed.data;
+        const created = await scheduleFollowUp(
+            { ...body, scheduledAt: new Date(body.scheduledAt) },
+            { actor: authorization.identity, correlationId: request.headers.get("x-request-id")?.slice(0, 120) },
+        );
         return Response.json(created, { status: 201 });
     } catch (error) {
-        const message =
-            error instanceof Error
-                ? error.message
-                : "Unable to create follow-up";
-        return Response.json({ error: message }, { status: 400 });
+        try { return domainErrorResponse(error); }
+        catch {
+            console.error("POST follow-up failed", error);
+            return Response.json({ error: "Unable to create follow-up", code: "INTERNAL_ERROR" }, { status: 500 });
+        }
     }
 }

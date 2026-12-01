@@ -9,6 +9,7 @@ import {
     uuid,
     varchar,
 } from "drizzle-orm/pg-core";
+import { customers } from "./customers";
 
 export const leadStatusEnum = pgEnum("lead_status", [
     "new",
@@ -32,6 +33,7 @@ export const leads = pgTable(
     "leads",
     {
         id: uuid("id").defaultRandom().primaryKey(),
+        customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
         fullName: varchar("full_name", { length: 160 }).notNull(),
         email: varchar("email", { length: 254 }).notNull(),
         phone: varchar("phone", { length: 30 }).notNull(),
@@ -44,6 +46,7 @@ export const leads = pgTable(
             .notNull(),
         notes: text("notes"),
         nextFollowUpAt: timestamp("next_follow_up_at", { withTimezone: true }),
+        version: integer("version").default(1).notNull(),
         createdAt: timestamp("created_at", { withTimezone: true })
             .defaultNow()
             .notNull(),
@@ -57,6 +60,7 @@ export const leads = pgTable(
         index("leads_email_idx").on(table.email),
         index("leads_created_at_idx").on(table.createdAt),
         index("leads_follow_up_idx").on(table.nextFollowUpAt),
+        index("leads_customer_idx").on(table.customerId),
     ],
 );
 

@@ -1,5 +1,12 @@
 "use client";
+import { AdminSkeleton } from "@/components/admin-skeleton";
+import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
+import { Textarea } from "@/components/ui/textarea";
 
+import { adminRequest as fetch } from "@/lib/crm/admin-request";
+
+import { Button } from "@/components/ui/button";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
     CalendarClock,
@@ -10,13 +17,13 @@ import {
     Phone,
     Plus,
     Search,
-    Trash2,
     Users,
     Video,
     X,
 } from "lucide-react";
 import {
     followUpChannels,
+    followUpCategories,
     followUpPriorities,
     followUpStatuses,
     type FollowUp,
@@ -31,6 +38,7 @@ const blank: FollowUpDraft = {
     status: "scheduled",
     channel: "call",
     priority: "medium",
+    category: "sales",
     notes: "",
     outcome: "",
     completedAt: null,
@@ -91,6 +99,7 @@ function FollowUpForm({
                   status: item.status,
                   channel: item.channel,
                   priority: item.priority,
+                  category: item.category,
                   notes: item.notes,
                   outcome: item.outcome,
                   completedAt: item.completedAt,
@@ -113,7 +122,18 @@ function FollowUpForm({
                 {
                     method: item ? "PATCH" : "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(draft),
+                    body: JSON.stringify(
+                        item
+                            ? {
+                                  leadId: draft.leadId,
+                                  title: draft.title,
+                                  channel: draft.channel,
+                                  priority: draft.priority,
+                                  notes: draft.notes,
+                                  expectedVersion: item.version,
+                              }
+                            : draft,
+                    ),
                 },
             );
             const data = await response.json();
@@ -135,7 +155,7 @@ function FollowUpForm({
             <div className="grid gap-4 p-6 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                     <Field label="Follow-up title">
-                        <input
+                        <Input
                             className={input}
                             required
                             value={draft.title}
@@ -145,79 +165,49 @@ function FollowUpForm({
                     </Field>
                 </div>
                 <Field label="Lead">
-                    <select
-                        className={input}
+                    <SelectField
+                        className="h-10"
                         value={draft.leadId ?? ""}
-                        onChange={(e) => set("leadId", e.target.value || null)}
-                    >
-                        <option value="">Unassigned</option>
-                        {leads.map((lead) => (
-                            <option key={lead.id} value={lead.id}>
-                                {lead.fullName} · {lead.email}
-                            </option>
-                        ))}
-                    </select>
+                        onValueChange={(value) => set("leadId", value || null)}
+                        options={[{value:"",label:"Unassigned"},...leads.map(lead=>({value:lead.id,label:`${lead.fullName} · ${lead.email}`}))]}
+                    />
                 </Field>
-                <Field label="Schedule">
-                    <input
+                {!item && <Field label="Schedule">
+                    <Input
                         className={input}
                         type="datetime-local"
                         required
                         value={draft.scheduledAt}
                         onChange={(e) => set("scheduledAt", e.target.value)}
                     />
-                </Field>
+                </Field>}
                 <Field label="Channel">
-                    <select
-                        className={`${input} capitalize`}
+                    <SelectField
+                        className="h-10 capitalize"
                         value={draft.channel}
-                        onChange={(e) =>
-                            set(
-                                "channel",
-                                e.target.value as FollowUpDraft["channel"],
-                            )
-                        }
-                    >
-                        {followUpChannels.map((value) => (
-                            <option key={value}>{value}</option>
-                        ))}
-                    </select>
+                        onValueChange={(value) => set("channel", value as FollowUpDraft["channel"])}
+                        options={followUpChannels.map(value=>({value,label:value}))}
+                    />
                 </Field>
                 <Field label="Priority">
-                    <select
-                        className={`${input} capitalize`}
+                    <SelectField
+                        className="h-10 capitalize"
                         value={draft.priority}
-                        onChange={(e) =>
-                            set(
-                                "priority",
-                                e.target.value as FollowUpDraft["priority"],
-                            )
-                        }
-                    >
-                        {followUpPriorities.map((value) => (
-                            <option key={value}>{value}</option>
-                        ))}
-                    </select>
+                        onValueChange={(value) => set("priority", value as FollowUpDraft["priority"])}
+                        options={followUpPriorities.map(value=>({value,label:value}))}
+                    />
                 </Field>
-                <Field label="Status">
-                    <select
-                        className={`${input} capitalize`}
-                        value={draft.status}
-                        onChange={(e) =>
-                            set(
-                                "status",
-                                e.target.value as FollowUpDraft["status"],
-                            )
-                        }
-                    >
-                        {followUpStatuses.map((value) => (
-                            <option key={value}>{value}</option>
-                        ))}
-                    </select>
-                </Field>
+                {!item && <Field label="Work type">
+                    <SelectField
+                        className="h-10 capitalize"
+                        value={draft.category}
+                        onValueChange={(value) => set("category", value as FollowUpDraft["category"])}
+                        options={followUpCategories.map(value=>({value,label:value}))}
+                    />
+                </Field>}
                 <div className="sm:col-span-2">
                     <Field label="Notes">
-                        <textarea
+                        <Textarea
                             className={`${input} h-20 py-2`}
                             value={draft.notes ?? ""}
                             onChange={(e) => set("notes", e.target.value)}
@@ -225,18 +215,6 @@ function FollowUpForm({
                         />
                     </Field>
                 </div>
-                {draft.status === "completed" && (
-                    <div className="sm:col-span-2">
-                        <Field label="Outcome">
-                            <textarea
-                                className={`${input} h-20 py-2`}
-                                value={draft.outcome ?? ""}
-                                onChange={(e) => set("outcome", e.target.value)}
-                                placeholder="Record the result of this follow-up"
-                            />
-                        </Field>
-                    </div>
-                )}
             </div>
             {error && (
                 <p className="mx-6 mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">
@@ -244,14 +222,15 @@ function FollowUpForm({
                 </p>
             )}
             <div className="flex justify-end gap-3 border-t bg-slate-50 px-6 py-4">
-                <button
+                <Button
                     type="button"
                     onClick={onClose}
                     className="rounded-lg border bg-white px-4 py-2 text-sm font-semibold"
                 >
                     Cancel
-                </button>
-                <button
+                </Button>
+                <Button
+                    type="submit"
                     disabled={saving}
                     className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
                 >
@@ -260,7 +239,7 @@ function FollowUpForm({
                         : item
                           ? "Save changes"
                           : "Schedule follow-up"}
-                </button>
+                </Button>
             </div>
         </form>
     );
@@ -272,6 +251,7 @@ export function FollowUpManagement() {
     const [editing, setEditing] = useState<FollowUp | "new" | null>(null);
     const [search, setSearch] = useState("");
     const [status, setStatus] = useState("all");
+    const [category, setCategory] = useState("all");
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const load = useCallback(async () => {
@@ -314,6 +294,7 @@ export function FollowUpManagement() {
             items.filter(
                 (item) =>
                     (status === "all" || item.status === status) &&
+                    (category === "all" || item.category === category) &&
                     [
                         item.title,
                         item.leadName ?? "",
@@ -322,23 +303,34 @@ export function FollowUpManagement() {
                         value.toLowerCase().includes(search.toLowerCase()),
                     ),
             ),
-        [items, search, status],
+        [items, search, status, category],
     );
-    async function remove(item: FollowUp) {
-        if (!window.confirm(`Delete “${item.title}”?`)) return;
-        const response = await fetch(`/api/follow-ups/${item.id}`, {
-            method: "DELETE",
+    async function runCommand(item: FollowUp, command: "complete" | "cancel" | "reopen" | "reschedule") {
+        const promptText = command === "complete" ? "What was the outcome?" : command === "reschedule" ? "Why is this being rescheduled?" : command === "cancel" ? "Why is this follow-up being cancelled?" : "Why is this follow-up being reopened?";
+        const reason = window.prompt(promptText)?.trim();
+        if (!reason) return;
+        let scheduledAt: string | undefined;
+        if (command === "reschedule") {
+            scheduledAt = window.prompt("New date and time (YYYY-MM-DDTHH:mm)", toLocalInput(item.scheduledAt))?.trim();
+            if (!scheduledAt) return;
+        }
+        const response = await fetch(`/api/follow-ups/${item.id}/commands`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                command,
+                expectedVersion: item.version,
+                ...(command === "complete" ? { outcome: reason } : { reason }),
+                ...(scheduledAt ? { scheduledAt } : {}),
+            }),
         });
-        if (response.ok)
-            setItems((old) => old.filter((row) => row.id !== item.id));
-        else setError("Unable to delete follow-up");
+        if (response.ok) await load();
+        else if (response.status === 409) {
+            setError("This follow-up changed. The latest version has been loaded.");
+            await load();
+        }
     }
-    if (loading)
-        return (
-            <main className="grid min-h-screen place-items-center text-sm text-slate-500">
-                Loading follow-ups from Supabase…
-            </main>
-        );
+    if (loading) return <AdminSkeleton label="Loading follow-ups" />;
 
     return (
         <main className="min-h-screen bg-slate-50 text-slate-900">
@@ -361,13 +353,13 @@ export function FollowUpManagement() {
                             forward.
                         </p>
                     </div>
-                    <button
+                    <Button
                         onClick={() => setEditing("new")}
                         className="flex w-fit items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white"
                     >
                         <Plus className="size-4" />
                         New follow-up
-                    </button>
+                    </Button>
                 </div>
                 <section className="mb-6 grid gap-4 sm:grid-cols-3">
                     <div className="rounded-2xl border bg-white p-5 shadow-sm">
@@ -410,23 +402,25 @@ export function FollowUpManagement() {
                     <div className="flex flex-col gap-3 border-b p-4 sm:flex-row">
                         <div className="relative flex-1">
                             <Search className="absolute left-3 top-3 size-4 text-slate-400" />
-                            <input
+                            <Input
                                 className={`${input} pl-9`}
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Search follow-up or lead…"
                             />
                         </div>
-                        <select
-                            className={`${input} w-auto min-w-40 capitalize`}
+                        <SelectField
+                            className="h-10 min-w-40 capitalize"
                             value={status}
-                            onChange={(e) => setStatus(e.target.value)}
-                        >
-                            <option value="all">All statuses</option>
-                            {followUpStatuses.map((value) => (
-                                <option key={value}>{value}</option>
-                            ))}
-                        </select>
+                            onValueChange={setStatus}
+                            options={[{value:"all",label:"All statuses"},...followUpStatuses.map(value=>({value,label:value}))]}
+                        />
+                        <SelectField
+                            className="h-10 min-w-40 capitalize"
+                            value={category}
+                            onValueChange={setCategory}
+                            options={[{value:"all",label:"All work types"},{value:"sales",label:"Sales"},{value:"operations",label:"Operations"},{value:"unclassified",label:"Legacy / unclassified"}]}
+                        />
                     </div>
                     <div className="divide-y">
                         {shown.map((item) => {
@@ -449,6 +443,7 @@ export function FollowUpManagement() {
                                             >
                                                 {item.status}
                                             </span>
+                                            <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold capitalize text-indigo-700">{item.category}</span>
                                             <span
                                                 className={`text-xs font-semibold capitalize ${item.priority === "high" ? "text-rose-600" : "text-slate-500"}`}
                                             >
@@ -472,49 +467,25 @@ export function FollowUpManagement() {
                                         </p>
                                     </div>
                                     <div className="flex items-center gap-1 self-end sm:self-auto">
-                                        {item.status !== "completed" && (
-                                            <button
+                                        {["scheduled", "missed"].includes(item.status) && (
+                                            <Button
                                                 title="Mark completed"
-                                                onClick={async () => {
-                                                    const response =
-                                                        await fetch(
-                                                            `/api/follow-ups/${item.id}`,
-                                                            {
-                                                                method: "PATCH",
-                                                                headers: {
-                                                                    "Content-Type":
-                                                                        "application/json",
-                                                                },
-                                                                body: JSON.stringify(
-                                                                    {
-                                                                        ...item,
-                                                                        status: "completed",
-                                                                    },
-                                                                ),
-                                                            },
-                                                        );
-                                                    if (response.ok)
-                                                        void load();
-                                                }}
+                                                onClick={() => void runCommand(item, "complete")}
                                                 className="rounded-lg p-2 text-slate-400 hover:bg-emerald-50 hover:text-emerald-600"
                                             >
                                                 <CheckCircle2 className="size-4" />
-                                            </button>
+                                            </Button>
                                         )}
-                                        <button
+                                        {["scheduled", "missed"].includes(item.status) && <Button title="Reschedule" onClick={() => void runCommand(item, "reschedule")} className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600"><CalendarClock className="size-4" /></Button>}
+                                        {["scheduled", "missed"].includes(item.status) && <Button title="Cancel" onClick={() => void runCommand(item, "cancel")} className="rounded-lg p-2 text-slate-400 hover:bg-amber-50 hover:text-amber-700"><X className="size-4" /></Button>}
+                                        {["completed", "cancelled", "missed"].includes(item.status) && <Button title="Reopen" onClick={() => void runCommand(item, "reopen")} className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600"><Plus className="size-4" /></Button>}
+                                        <Button
                                             title="Edit"
                                             onClick={() => setEditing(item)}
                                             className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600"
                                         >
                                             <Pencil className="size-4" />
-                                        </button>
-                                        <button
-                                            title="Delete"
-                                            onClick={() => remove(item)}
-                                            className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                                        >
-                                            <Trash2 className="size-4" />
-                                        </button>
+                                        </Button>
                                     </div>
                                 </article>
                             );
@@ -548,9 +519,9 @@ export function FollowUpManagement() {
                                     action.
                                 </p>
                             </div>
-                            <button onClick={() => setEditing(null)}>
+                            <Button onClick={() => setEditing(null)}>
                                 <X className="size-5" />
-                            </button>
+                            </Button>
                         </div>
                         <FollowUpForm
                             item={editing === "new" ? null : editing}

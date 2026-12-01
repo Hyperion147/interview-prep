@@ -1,8 +1,21 @@
+"use client";
+
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { FaAngleRight, FaArrowRight } from "react-icons/fa6";
+import { signOut } from "@/app/auth/actions";
+import { AuthSubmitButton } from "@/components/auth-submit-button";
 
-const Navbar = () => {
+type NavbarProps = {
+    accountHref?: string;
+    accountLabel?: string;
+};
+
+const Navbar = ({
+    accountHref = "/auth/login",
+    accountLabel = "Sign In",
+}: NavbarProps) => {
+    const authenticated = Boolean(accountHref && accountHref !== "/auth/login");
     const [isDestinationsOpen, setIsDestinationsOpen] = useState(false);
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const [isScrolled, setIsScrolled] = useState(false);
@@ -18,6 +31,7 @@ const Navbar = () => {
     const navLinks = [
         { name: "Destinations", href: "" },
         { name: "Packages", href: "/packages" },
+        { name: "My portal", href: "/portal" },
         { name: "About", href: "/about" },
         { name: "Contact", href: "/#cta" },
     ];
@@ -137,15 +151,16 @@ const Navbar = () => {
                     </ul>
 
                     <Link
-                        href="/auth/login"
+                        href={accountHref}
                         className={`px-6 py-2 rounded-sm text-sm font-bold transition-all duration-300 inline-block ${
                             isDestinationsOpen
                                 ? "bg-primary text-accent-foreground hover:shadow-[0_0_5px_rgba(255,248,212,0.8)]"
                                 : "bg-foreground text-background hover:bg-primary"
                         }`}
                     >
-                        Sign In
+                        {accountLabel}
                     </Link>
+                    {authenticated && <form action={signOut}><AuthSubmitButton pendingText="Signing out…" variant="ghost" size="sm" className="text-primary/70 hover:text-primary">Sign out</AuthSubmitButton></form>}
                 </div>
 
                 {/* Mobile Menu Toggle */}
@@ -262,12 +277,13 @@ const Navbar = () => {
                     </ul>
                     <div className="mt-8 flex justify-center w-full">
                         <Link
-                            href="/auth/login"
+                            href={accountHref}
                             onClick={() => setIsMobileMenuOpen(false)}
                             className="px-8 py-3 rounded-sm text-lg font-bold bg-primary text-accent-foreground hover:shadow-[0_0_10px_rgba(255,248,212,0.8)] transition-all"
                         >
-                            Sign In
+                            {accountLabel}
                         </Link>
+                        {authenticated && <form action={signOut} className="mt-3 text-center"><AuthSubmitButton pendingText="Signing out…" variant="ghost" className="text-foreground/60">Sign out</AuthSubmitButton></form>}
                     </div>
                 </div>
             </div>

@@ -1,6 +1,9 @@
 import Link from "next/link";
+import { Card } from "@/components/ui/card";
+import { buttonVariants } from "@/components/ui/button";
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { connection } from "next/server";
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, sql } from "drizzle-orm";
 import type { LucideIcon } from "lucide-react";
 import {
     ArrowUpRight,
@@ -18,6 +21,9 @@ import { followUps } from "@/db/schema/follow-ups";
 import { leads } from "@/db/schema/leads";
 import { travelPackages } from "@/db/schema/packages";
 import { visaApplications } from "@/db/schema/visas";
+import { getStaffIdentity } from "@/lib/auth/authorization";
+import { dashboardResourceAccess } from "@/lib/auth/policy";
+import { summarizeLeadPipeline, summarizeOutstandingTasks } from "@/lib/dashboard-metrics";
 
 const leadStatusOrder = [
     "new",
@@ -56,7 +62,17 @@ const leadBars: Record<LeadStatus, string> = {
     lost: "bg-rose-500",
 };
 
-const visaStatusOrder = ["draft", "processed", "published"] as const;
+const visaStatusOrder = [
+    "draft",
+    "document_collection",
+    "internal_review",
+    "ready_for_submission",
+    "submitted",
+    "awaiting_decision",
+    "approved",
+    "rejected",
+    "completed",
+] as const;
 
 const currency = new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -90,7 +106,7 @@ function StatCard({
     accent: string;
 }) {
     return (
-        <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <Card className="gap-0 rounded-xl border-slate-200 bg-white p-5 shadow-sm">
             <div className="flex items-start justify-between gap-3">
                 <p className="text-sm font-medium text-slate-500">{label}</p>
                 <span
@@ -99,11 +115,11 @@ function StatCard({
                     <Icon className="size-4.5" />
                 </span>
             </div>
-            <p className="mt-4 text-3xl font-bold tracking-tight text-slate-950">
+            <p className="mt-3 text-2xl font-semibold tracking-tight text-slate-950 tabular-nums">
                 {value}
             </p>
-            <p className="mt-1 text-xs text-slate-400">{detail}</p>
-        </article>
+            <p className="mt-1 text-xs text-slate-500">{detail}</p>
+        </Card>
     );
 }
 
@@ -137,12 +153,42 @@ function SectionHeading({
 
 export default async function AdminDashboard() {
     await connection();
+    const identity = await getStaffIdentity();
+    if (!identity) return null;
+    const access = { authConfigured: true, identity };
+    const dashboardAccess = dashboardResourceAccess(access);
+    const canReadLeads = dashboardAccess.leads;
+    const canManageFollowUps = dashboardAccess.followUps;
+    const canManageVisas = dashboardAccess.visas;
+    const canManagePackages = dashboardAccess.packages;
+    const canReadTrips = dashboardAccess.trips;
+    const canReadFinance = dashboardAccess.finance;
 
     const [leadRows, visaRows, packageRows, followUpRows] = await Promise.all([
-        db.select().from(leads).orderBy(desc(leads.createdAt)),
-        db.select().from(visaApplications),
-        db.select().from(travelPackages),
-        db
+        canReadLeads
+            ? canReadFinance
+                ? db.select({
+                      id: leads.id,
+                      fullName: leads.fullName,
+                      email: leads.email,
+                      destination: leads.destination,
+                      status: leads.status,
+                      estimatedValue: leads.estimatedValue,
+                      createdAt: leads.createdAt,
+                  }).from(leads).orderBy(desc(leads.createdAt))
+                : db.select({
+                      id: leads.id,
+                      fullName: leads.fullName,
+                      email: leads.email,
+                      destination: leads.destination,
+                      status: leads.status,
+                      estimatedValue: sql<string | null>`null`,
+                      createdAt: leads.createdAt,
+                  }).from(leads).orderBy(desc(leads.createdAt))
+            : [],
+        canManageVisas ? db.select().from(visaApplications) : [],
+        canManagePackages ? db.select().from(travelPackages) : [],
+        canManageFollowUps ? db
             .select({
                 id: followUps.id,
                 title: followUps.title,
@@ -150,28 +196,18 @@ export default async function AdminDashboard() {
                 status: followUps.status,
                 channel: followUps.channel,
                 priority: followUps.priority,
+                category: followUps.category,
                 leadName: leads.fullName,
             })
             .from(followUps)
             .leftJoin(leads, eq(followUps.leadId, leads.id))
-            .orderBy(asc(followUps.scheduledAt)),
+            .orderBy(asc(followUps.scheduledAt)) : [],
     ]);
 
     const now = new Date();
-    const startOfToday = new Date(now);
-    startOfToday.setHours(0, 0, 0, 0);
-    const endOfToday = new Date(startOfToday);
-    endOfToday.setDate(endOfToday.getDate() + 1);
-    const weekAhead = new Date(startOfToday);
-    weekAhead.setDate(weekAhead.getDate() + 7);
 
-    const pipelineValue = leadRows.reduce(
-        (sum, lead) => sum + Number(lead.estimatedValue),
-        0,
-    );
-    const openLeads = leadRows.filter(
-        (lead) => lead.status !== "won" && lead.status !== "lost",
-    );
+    const { active: openLeads, estimatedOpenValue: pipelineValue } =
+        summarizeLeadPipeline(leadRows);
     const qualifiedLeads = leadRows.filter(
         (lead) => lead.status === "qualified",
     ).length;
@@ -190,10 +226,12 @@ export default async function AdminDashboard() {
         return {
             status,
             count: rows.length,
-            value: rows.reduce(
-                (sum, lead) => sum + Number(lead.estimatedValue),
-                0,
-            ),
+            value: status === "won" || status === "lost"
+                ? 0
+                : rows.reduce(
+                      (sum, lead) => sum + Number(lead.estimatedValue ?? 0),
+                      0,
+                  ),
         };
     });
     const highestStatusValue = Math.max(
@@ -201,20 +239,11 @@ export default async function AdminDashboard() {
         1,
     );
 
-    const scheduledFollowUps = followUpRows.filter(
-        (followUp) => followUp.status === "scheduled",
-    );
-    const overdueFollowUps = scheduledFollowUps.filter(
-        (followUp) => followUp.scheduledAt < startOfToday,
-    );
-    const dueTodayFollowUps = scheduledFollowUps.filter(
-        (followUp) =>
-            followUp.scheduledAt >= startOfToday &&
-            followUp.scheduledAt < endOfToday,
-    );
-    const dueThisWeek = scheduledFollowUps.filter(
-        (followUp) => followUp.scheduledAt < weekAhead,
-    ).length;
+    const taskSummary = summarizeOutstandingTasks(followUpRows, now);
+    const scheduledFollowUps = taskSummary.scheduled;
+    const overdueFollowUps = taskSummary.overdue;
+    const dueTodayFollowUps = taskSummary.dueToday;
+    const dueThisWeek = taskSummary.upcomingSevenDays.length;
     const upcomingFollowUps = scheduledFollowUps.slice(0, 5);
 
     const visaBreakdown = visaStatusOrder.map((status) => ({
@@ -222,7 +251,7 @@ export default async function AdminDashboard() {
         count: visaRows.filter((visa) => visa.status === status).length,
     }));
     const activeVisas = visaRows.filter(
-        (visa) => visa.status === "processed" || visa.status === "published",
+        (visa) => !["rejected", "completed"].includes(visa.status),
     ).length;
     const verifiedDocuments = visaRows.filter(
         (visa) => visa.documentStatus === "verified",
@@ -243,83 +272,72 @@ export default async function AdminDashboard() {
     const internationalPackages = packageRows.filter(
         (item) => item.category === "international",
     ).length;
-    const averagePackagePrice = packageRows.length
-        ? packageRows.reduce((sum, item) => sum + Number(item.price), 0) /
-          packageRows.length
+    const publicPackages = packageRows.filter((item) => item.status === "active");
+    const averagePackagePrice = publicPackages.length
+        ? publicPackages.reduce((sum, item) => sum + Number(item.price), 0) /
+          publicPackages.length
         : 0;
 
     const recentLeads = leadRows.slice(0, 5);
 
     return (
-        <main className="min-h-screen">
-            <header className="flex flex-col justify-between gap-4 border-b border-slate-200 bg-white px-5 py-5 sm:flex-row sm:items-center sm:px-8">
+        <main className="mx-auto min-h-screen max-w-[96rem] px-4 pb-8 sm:px-7">
+            <header className="flex flex-wrap items-center justify-between gap-4 py-6 sm:py-8">
                 <div>
-                    <p className="text-xs font-semibold uppercase tracking-[.18em] text-blue-600">
-                        Operations
-                    </p>
-                    <h1 className="mt-1 text-2xl font-bold text-slate-950">
-                        Dashboard
+                    <h1 className="text-2xl font-semibold tracking-tight text-slate-950">
+                        Workspace overview
                     </h1>
                     <p className="mt-1 text-sm text-slate-500">
                         {longDate.format(now)}
                     </p>
                 </div>
-                <Link
-                    className="inline-flex w-fit items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700"
-                    href="/admin/leads"
+                {canReadTrips && <Link
+                    className={buttonVariants({ variant: "outline", size: "lg" })}
+                    href="/admin/trips"
                 >
-                    <span className="text-lg leading-none">+</span> Add new lead
-                </Link>
+                    Manage trips
+                </Link>}
             </header>
 
-            <div className="p-5 sm:p-8">
-                <section className="mb-6">
-                    <h2 className="text-2xl font-bold tracking-tight text-slate-950">
-                        Welcome back
-                    </h2>
-                    <p className="mt-1 text-sm text-slate-500">
-                        Here is how your travel business is performing today.
-                    </p>
-                </section>
-
-                <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    <StatCard
+            <div className="space-y-5">
+                <section aria-label="Key metrics" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                    {canReadLeads && canReadFinance && <StatCard
                         accent="bg-blue-50 text-blue-600"
                         detail={`${openLeads.length} open leads · ${conversionRate}% conversion`}
                         icon={Wallet}
-                        label="Pipeline value"
+                        label="Estimated open pipeline"
                         value={currency.format(pipelineValue)}
-                    />
-                    <StatCard
+                    />}
+                    {canReadLeads && <StatCard
                         accent="bg-violet-50 text-violet-600"
                         detail={`${qualifiedLeads} qualified · ${newThisMonth} added this month`}
                         icon={UsersRound}
                         label="Total leads"
                         value={String(leadRows.length)}
-                    />
-                    <StatCard
+                    />}
+                    {canManageFollowUps && <StatCard
                         accent="bg-amber-50 text-amber-600"
                         detail={`${overdueFollowUps.length} overdue · ${dueTodayFollowUps.length} due today`}
                         icon={CalendarClock}
                         label="Follow-ups due"
                         value={String(dueThisWeek)}
-                    />
-                    <StatCard
+                    />}
+                    {canManageVisas && <StatCard
                         accent="bg-emerald-50 text-emerald-600"
                         detail={`${verifiedDocuments} verified documents`}
                         icon={MapPin}
                         label="Active visas"
                         value={String(activeVisas)}
-                    />
+                    />}
                 </section>
 
-                <section className="mt-6 grid gap-5 xl:grid-cols-3">
-                    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
+                <section className="grid gap-4 xl:grid-cols-3">
+                    {canReadLeads && canReadFinance && <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
                         <SectionHeading
                             href="/admin/leads"
                             linkLabel="View leads"
-                            subtitle="Lead count and value at every stage of your pipeline"
-                            title="Pipeline by status"
+                            subtitle="Open-stage estimates; won and lost counts are shown without financial value"
+                            title="Opportunity overview"
                         />
                         <div className="mt-6 space-y-4">
                             {pipelineByStatus.map((item) => (
@@ -363,9 +381,9 @@ export default async function AdminDashboard() {
                                 </div>
                             ))}
                         </div>
-                    </div>
+                    </div>}
 
-                    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    {canManageFollowUps && <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                         <SectionHeading
                             href="/admin/follow-up"
                             linkLabel="View all"
@@ -382,8 +400,9 @@ export default async function AdminDashboard() {
                                 </div>
                             )}
                             {upcomingFollowUps.map((followUp) => {
-                                const overdue =
-                                    followUp.scheduledAt < startOfToday;
+                                const overdue = taskSummary.overdue.some(
+                                    (item) => item.id === followUp.id,
+                                );
                                 return (
                                     <div
                                         className="flex gap-3 border-b border-slate-100 py-3 last:border-0 last:pb-0 first:pt-0"
@@ -405,7 +424,7 @@ export default async function AdminDashboard() {
                                             <p className="truncate text-xs text-slate-500">
                                                 {followUp.leadName ??
                                                     "No linked lead"}{" "}
-                                                · {followUp.channel}
+                                                · {followUp.channel} · {followUp.category}
                                             </p>
                                         </div>
                                         <div className="shrink-0 text-right">
@@ -430,11 +449,11 @@ export default async function AdminDashboard() {
                                 );
                             })}
                         </div>
-                    </div>
+                    </div>}
                 </section>
 
-                <section className="mt-6 grid gap-5 xl:grid-cols-3">
-                    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm xl:col-span-2">
+                <section className="grid gap-4 xl:grid-cols-3">
+                    {canReadLeads && <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm xl:col-span-2">
                         <div className="border-b border-slate-100 p-5">
                             <SectionHeading
                                 href="/admin/leads"
@@ -444,33 +463,33 @@ export default async function AdminDashboard() {
                             />
                         </div>
                         <div className="overflow-x-auto">
-                            <table className="w-full min-w-[680px] text-left text-sm">
-                                <thead className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
-                                    <tr>
-                                        <th className="px-5 py-3 font-semibold">
+                            <Table className="w-full min-w-[680px] text-left text-sm">
+                                <TableHeader className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
+                                    <TableRow>
+                                        <TableHead className="px-5 py-3 font-semibold">
                                             Lead
-                                        </th>
-                                        <th className="px-5 py-3 font-semibold">
+                                        </TableHead>
+                                        <TableHead className="px-5 py-3 font-semibold">
                                             Destination
-                                        </th>
-                                        <th className="px-5 py-3 font-semibold">
+                                        </TableHead>
+                                        <TableHead className="px-5 py-3 font-semibold">
                                             Status
-                                        </th>
-                                        <th className="px-5 py-3 font-semibold">
-                                            Value
-                                        </th>
-                                        <th className="px-5 py-3 font-semibold">
+                                        </TableHead>
+                                        {canReadFinance && <TableHead className="px-5 py-3 font-semibold">
+                                            Estimated value
+                                        </TableHead>}
+                                        <TableHead className="px-5 py-3 font-semibold">
                                             Added
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100">
+                                        </TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody className="divide-y divide-slate-100">
                                     {recentLeads.map((lead) => (
-                                        <tr
+                                        <TableRow
                                             className="transition hover:bg-slate-50/70"
                                             key={lead.id}
                                         >
-                                            <td className="px-5 py-4">
+                                            <TableCell className="px-5 py-4">
                                                 <div className="flex items-center gap-3">
                                                     <div className="grid size-9 place-items-center rounded-full bg-blue-50 text-xs font-bold text-blue-700">
                                                         {lead.fullName
@@ -491,47 +510,47 @@ export default async function AdminDashboard() {
                                                         </p>
                                                     </div>
                                                 </div>
-                                            </td>
-                                            <td className="px-5 py-4 text-slate-600">
+                                            </TableCell>
+                                            <TableCell className="px-5 py-4 text-slate-600">
                                                 {lead.destination}
-                                            </td>
-                                            <td className="px-5 py-4">
+                                            </TableCell>
+                                            <TableCell className="px-5 py-4">
                                                 <span
                                                     className={`rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${leadStyles[lead.status]}`}
                                                 >
                                                     {leadLabels[lead.status]}
                                                 </span>
-                                            </td>
-                                            <td className="px-5 py-4 font-semibold text-slate-900">
+                                            </TableCell>
+                                            {canReadFinance && <TableCell className="px-5 py-4 font-semibold text-slate-900">
                                                 {currency.format(
-                                                    Number(lead.estimatedValue),
+                                                    Number(lead.estimatedValue ?? 0),
                                                 )}
-                                            </td>
-                                            <td className="px-5 py-4 text-slate-500">
+                                            </TableCell>}
+                                            <TableCell className="px-5 py-4 text-slate-500">
                                                 {shortDate.format(
                                                     lead.createdAt,
                                                 )}
-                                            </td>
-                                        </tr>
+                                            </TableCell>
+                                        </TableRow>
                                     ))}
                                     {recentLeads.length === 0 && (
-                                        <tr>
-                                            <td
+                                        <TableRow>
+                                            <TableCell
                                                 className="px-5 py-12 text-center text-slate-500"
-                                                colSpan={5}
+                                                colSpan={canReadFinance ? 5 : 4}
                                             >
                                                 No leads yet. Add your first
                                                 enquiry to start tracking.
-                                            </td>
-                                        </tr>
+                                            </TableCell>
+                                        </TableRow>
                                     )}
-                                </tbody>
-                            </table>
+                                </TableBody>
+                            </Table>
                         </div>
-                    </div>
+                    </div>}
 
                     <div className="space-y-5">
-                        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        {canManageVisas && <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                             <SectionHeading
                                 href="/admin/visas"
                                 linkLabel="View visas"
@@ -555,7 +574,7 @@ export default async function AdminDashboard() {
                             </div>
                             <div className="mt-5 border-t border-slate-100 pt-4">
                                 <div className="flex items-center justify-between text-xs text-slate-500">
-                                    <span>Average progress</span>
+                                    <span>Document readiness</span>
                                     <span className="font-semibold text-slate-700">
                                         {averageVisaProgress}%
                                     </span>
@@ -575,13 +594,13 @@ export default async function AdminDashboard() {
                                     verified
                                 </p>
                             </div>
-                        </div>
+                        </div>}
 
-                        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        {canManagePackages && <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                             <SectionHeading
                                 href="/admin/packages"
                                 linkLabel="View packages"
-                                subtitle={`${activePackages} active · avg ${currency.format(averagePackagePrice)}`}
+                                subtitle={`${activePackages} publicly active · avg listed price ${currency.format(averagePackagePrice)}`}
                                 title="Package catalogue"
                             />
                             <div className="mt-5 grid grid-cols-2 gap-3">
@@ -608,12 +627,12 @@ export default async function AdminDashboard() {
                                 {packageRows.length === 1 ? "" : "s"} in
                                 catalogue
                             </p>
-                        </div>
+                        </div>}
                     </div>
                 </section>
 
-                <section className="mt-6 grid gap-4 sm:grid-cols-3">
-                    <Link
+                <section className="grid gap-3 sm:grid-cols-3">
+                    {canReadLeads && <Link
                         className="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
                         href="/admin/leads"
                     >
@@ -625,11 +644,11 @@ export default async function AdminDashboard() {
                                 Manage leads
                             </span>
                             <span className="text-xs text-slate-500">
-                                {leadRows.length} in pipeline
+                                {openLeads.length} active enquiries
                             </span>
                         </span>
-                    </Link>
-                    <Link
+                    </Link>}
+                    {canManageFollowUps && <Link
                         className="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
                         href="/admin/follow-up"
                     >
@@ -644,8 +663,8 @@ export default async function AdminDashboard() {
                                 {scheduledFollowUps.length} scheduled
                             </span>
                         </span>
-                    </Link>
-                    <Link
+                    </Link>}
+                    {canManageVisas && <Link
                         className="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
                         href="/admin/visas"
                     >
@@ -660,7 +679,7 @@ export default async function AdminDashboard() {
                                 {activeVisas} active applications
                             </span>
                         </span>
-                    </Link>
+                    </Link>}
                 </section>
             </div>
         </main>

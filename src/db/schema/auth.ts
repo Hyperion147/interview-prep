@@ -1,6 +1,7 @@
 import {
     boolean,
     index,
+    integer,
     jsonb,
     pgEnum,
     pgTable,
@@ -74,6 +75,7 @@ export const agents = pgTable(
             .$type<string[]>()
             .default([])
             .notNull(),
+        version: integer("version").default(1).notNull(),
         createdAt: timestamp("created_at", { withTimezone: true })
             .defaultNow()
             .notNull(),

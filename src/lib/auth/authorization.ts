@@ -5,6 +5,13 @@ import { db } from "@/db";
 import { admins, agents } from "@/db/schema/auth";
 import { hasSupabaseAuthConfig } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
+import {
+    hasAdministrativeAccess,
+    hasAnyStaffPermission,
+    hasStaffPermission,
+} from "./policy";
+import type { Permission } from "./permissions";
+import { getSyntheticAuthSession } from "./test-auth-context";
 
 export type StaffIdentity = {
     authUserId: string;
@@ -13,20 +20,27 @@ export type StaffIdentity = {
     permissions: string[];
 };
 
-export async function getStaffIdentity(): Promise<StaffIdentity | null> {
-    if (!hasSupabaseAuthConfig()) return null;
-    await connection();
-    const supabase = await createClient();
-    const { data } = await supabase.auth.getUser();
-    if (!data.user) return null;
+export async function getStaffIdentity(
+    knownAuthUserId?: string,
+): Promise<StaffIdentity | null> {
+    const synthetic = getSyntheticAuthSession();
+    if (synthetic === undefined && !hasSupabaseAuthConfig()) return null;
+    let authUserId = knownAuthUserId ?? synthetic?.authUserId;
+    if (!authUserId && synthetic === undefined) {
+        await connection();
+        const supabase = await createClient();
+        const { data } = await supabase.auth.getClaims();
+        authUserId = data?.claims?.sub;
+    }
+    if (!authUserId) return null;
     const [admin] = await db
         .select()
         .from(admins)
-        .where(eq(admins.authUserId, data.user.id))
+        .where(eq(admins.authUserId, authUserId))
         .limit(1);
     if (admin?.isActive)
         return {
-            authUserId: data.user.id,
+            authUserId,
             role: "admin",
             recordId: admin.id,
             permissions: ["*"],
@@ -34,11 +48,11 @@ export async function getStaffIdentity(): Promise<StaffIdentity | null> {
     const [agent] = await db
         .select()
         .from(agents)
-        .where(eq(agents.authUserId, data.user.id))
+        .where(eq(agents.authUserId, authUserId))
         .limit(1);
     if (agent?.status === "active")
         return {
-            authUserId: data.user.id,
+            authUserId,
             role: "agent",
             recordId: agent.id,
             permissions: agent.permissions,
@@ -47,17 +61,42 @@ export async function getStaffIdentity(): Promise<StaffIdentity | null> {
 }
 
 export async function requireAdmin() {
+    const authConfigured = getSyntheticAuthSession() !== undefined || hasSupabaseAuthConfig();
+    if (!authConfigured) return null;
     const identity = await getStaffIdentity();
-    if (identity?.role !== "admin") return null;
+    if (!hasAdministrativeAccess({ authConfigured, identity })) return null;
     return identity;
 }
 
-export async function canAccess(permission: string) {
-    if (!hasSupabaseAuthConfig()) return process.env.NODE_ENV !== "production";
+export type StaffAuthorizationResult =
+    | { allowed: true; identity: StaffIdentity }
+    | {
+          allowed: false;
+          reason:
+              | "not_configured"
+              | "not_staff"
+              | "insufficient_permission";
+      };
+
+export async function authorizeStaff(
+    permission: Permission,
+): Promise<StaffAuthorizationResult> {
+    const authConfigured = getSyntheticAuthSession() !== undefined || hasSupabaseAuthConfig();
+    if (!authConfigured) return { allowed: false, reason: "not_configured" };
     const identity = await getStaffIdentity();
-    return Boolean(
-        identity &&
-        (identity.role === "admin" ||
-            identity.permissions.includes(permission)),
-    );
+    if (!identity) return { allowed: false, reason: "not_staff" };
+    return hasStaffPermission({ authConfigured, identity }, permission)
+        ? { allowed: true, identity }
+        : { allowed: false, reason: "insufficient_permission" };
+}
+
+export async function canAccess(permission: Permission) {
+    return (await authorizeStaff(permission)).allowed;
+}
+
+export async function canAccessAny(permissions: readonly Permission[]) {
+    const authConfigured = getSyntheticAuthSession() !== undefined || hasSupabaseAuthConfig();
+    if (!authConfigured) return false;
+    const identity = await getStaffIdentity();
+    return hasAnyStaffPermission({ authConfigured, identity }, permissions);
 }

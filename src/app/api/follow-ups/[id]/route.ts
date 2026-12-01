@@ -1,8 +1,9 @@
-import { eq } from "drizzle-orm";
-import { db } from "@/db";
-import { followUps } from "@/db/schema/follow-ups";
-import { followUpValues } from "@/lib/follow-up-values";
 import { canAccess } from "@/lib/auth/authorization";
+import { routeIdSchema } from "@/lib/validation/common";
+import { updateFollowUpSchema } from "@/lib/validation/follow-ups";
+import { parseJson, parseValue } from "@/lib/validation/http";
+import { editFollowUp } from "@/lib/domain/follow-ups";
+import { domainErrorResponse } from "@/lib/domain/errors";
 
 export async function PATCH(
     request: Request,
@@ -11,28 +12,17 @@ export async function PATCH(
     if (!(await canAccess("follow-ups:manage")))
         return Response.json({ error: "Forbidden" }, { status: 403 });
     try {
-        const { id } = await params;
-        const [updated] = await db
-            .update(followUps)
-            .set({
-                ...followUpValues(await request.json()),
-                updatedAt: new Date(),
-            })
-            .where(eq(followUps.id, id))
-            .returning();
-        return updated
-            ? Response.json(updated)
-            : Response.json({ error: "Follow-up not found" }, { status: 404 });
+        const parsedParams = parseValue(await params, routeIdSchema);
+        if (!parsedParams.ok) return parsedParams.response;
+        const { id } = parsedParams.data;
+        const parsed = await parseJson(request, updateFollowUpSchema);
+        if (!parsed.ok) return parsed.response;
+        const body = parsed.data;
+        const { expectedVersion, ...values } = body;
+        return Response.json(await editFollowUp(id, expectedVersion, values));
     } catch (error) {
-        return Response.json(
-            {
-                error:
-                    error instanceof Error
-                        ? error.message
-                        : "Unable to update follow-up",
-            },
-            { status: 400 },
-        );
+        try { return domainErrorResponse(error); }
+        catch { return Response.json({ error: "Unable to update follow-up", code: "INTERNAL_ERROR" }, { status: 500 }); }
     }
 }
 export async function DELETE(
@@ -41,19 +31,10 @@ export async function DELETE(
 ) {
     if (!(await canAccess("follow-ups:manage")))
         return Response.json({ error: "Forbidden" }, { status: 403 });
-    try {
-        const { id } = await params;
-        const [deleted] = await db
-            .delete(followUps)
-            .where(eq(followUps.id, id))
-            .returning({ id: followUps.id });
-        return deleted
-            ? Response.json(deleted)
-            : Response.json({ error: "Follow-up not found" }, { status: 404 });
-    } catch {
-        return Response.json(
-            { error: "Unable to delete follow-up" },
-            { status: 500 },
-        );
-    }
+    const parsedParams = parseValue(await params, routeIdSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    return Response.json(
+        { error: "Follow-ups retain activity history. Cancel the follow-up instead of deleting it.", code: "HISTORY_RETENTION_REQUIRED" },
+        { status: 409 },
+    );
 }

@@ -1,8 +1,17 @@
-import { eq } from "drizzle-orm";
-import { db } from "@/db";
-import { agents } from "@/db/schema/auth";
 import { requireAdmin } from "@/lib/auth/authorization";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { updateAgentSchema } from "@/lib/validation/agents";
+import { routeIdSchema } from "@/lib/validation/common";
+import { parseJson, parseValue } from "@/lib/validation/http";
+import { domainErrorResponse } from "@/lib/domain/errors";
+import { editAgentProfile, getAgentWorkload } from "@/lib/domain/agents";
+
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+    if (!(await requireAdmin())) return Response.json({ error: "Admin access required" }, { status: 403 });
+    const parsedParams = parseValue(await params, routeIdSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    try { return Response.json(await getAgentWorkload(parsedParams.data.id)); }
+    catch (error) { try { return domainErrorResponse(error); } catch { return Response.json({ error: "Unable to load agent workload" }, { status: 500 }); } }
+}
 
 export async function PATCH(
     request: Request,
@@ -13,24 +22,14 @@ export async function PATCH(
             { error: "Admin access required" },
             { status: 403 },
         );
-    const { id } = await params;
-    const body = await request.json();
-    const [updated] = await db
-        .update(agents)
-        .set({
-            fullName: String(body.fullName).trim(),
-            phone: body.phone ? String(body.phone) : null,
-            status: body.status,
-            permissions: Array.isArray(body.permissions)
-                ? body.permissions.map(String)
-                : [],
-            updatedAt: new Date(),
-        })
-        .where(eq(agents.id, id))
-        .returning();
-    return updated
-        ? Response.json(updated)
-        : Response.json({ error: "Agent not found" }, { status: 404 });
+    const parsedParams = parseValue(await params, routeIdSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    const { id } = parsedParams.data;
+    const parsed = await parseJson(request, updateAgentSchema);
+    if (!parsed.ok) return parsed.response;
+    const { expectedVersion, ...body } = parsed.data;
+    try { return Response.json(await editAgentProfile(id, expectedVersion, { ...body, ...(body.phone !== undefined ? { phone: body.phone || null } : {}) })); }
+    catch (error) { try { return domainErrorResponse(error); } catch { return Response.json({ error: "Unable to update agent" }, { status: 500 }); } }
 }
 
 export async function DELETE(
@@ -42,21 +41,7 @@ export async function DELETE(
             { error: "Admin access required" },
             { status: 403 },
         );
-    const { id } = await params;
-    const [agent] = await db
-        .select()
-        .from(agents)
-        .where(eq(agents.id, id))
-        .limit(1);
-    if (!agent)
-        return Response.json({ error: "Agent not found" }, { status: 404 });
-    if (agent.authUserId) {
-        const { error } = await createAdminClient().auth.admin.deleteUser(
-            agent.authUserId,
-        );
-        if (error)
-            return Response.json({ error: error.message }, { status: 400 });
-    }
-    await db.delete(agents).where(eq(agents.id, id));
-    return Response.json({ id });
+    const parsedParams = parseValue(await params, routeIdSchema);
+    if (!parsedParams.ok) return parsedParams.response;
+    return Response.json({ error: "Agent history must be retained. Suspend the account instead.", code: "HISTORY_RETENTION_REQUIRED" }, { status: 409 });
 }

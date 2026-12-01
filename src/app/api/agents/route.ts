@@ -1,8 +1,13 @@
-import { desc } from "drizzle-orm";
+import { desc, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { agents } from "@/db/schema/auth";
+import { travelerGroups } from "@/db/schema/travelers";
+import { leadAutomation } from "@/db/schema/whatsapp";
 import { requireAdmin } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { sanitizeAgentPermissions } from "@/lib/auth/permissions";
+import { createAgentSchema } from "@/lib/validation/agents";
+import { parseJson } from "@/lib/validation/http";
 
 export async function GET() {
     if (!(await requireAdmin()))
@@ -11,7 +16,12 @@ export async function GET() {
             { status: 403 },
         );
     return Response.json(
-        await db.select().from(agents).orderBy(desc(agents.createdAt)),
+        await db.select({
+            agent: agents,
+            activeGroups: sql<number>`(select count(*)::int from ${travelerGroups} where ${travelerGroups.assignedAgentId}=${agents.id} and ${travelerGroups.status} not in ('completed','cancelled'))`,
+            openConversations: sql<number>`(select count(*)::int from ${leadAutomation} where ${leadAutomation.assignedAgentId}=${agents.id} and ${leadAutomation.inboxStatus}='open')`,
+            handoffs: sql<number>`(select count(*)::int from ${leadAutomation} where ${leadAutomation.assignedAgentId}=${agents.id} and ${leadAutomation.handoffRequired})`,
+        }).from(agents).orderBy(desc(agents.createdAt)).then((rows) => rows.map(({ agent, ...workload }) => ({ ...agent, ...workload }))),
     );
 }
 
@@ -22,17 +32,9 @@ export async function POST(request: Request) {
             { error: "Admin access required" },
             { status: 403 },
         );
-    const body = await request.json();
-    const email = String(body.email ?? "")
-        .trim()
-        .toLowerCase();
-    const password = String(body.password ?? "");
-    const fullName = String(body.fullName ?? "").trim();
-    if (!email || !fullName || password.length < 8)
-        return Response.json(
-            { error: "Name, email, and an 8-character password are required" },
-            { status: 400 },
-        );
+    const parsed = await parseJson(request, createAgentSchema);
+    if (!parsed.ok) return parsed.response;
+    const { email, password, fullName, phone, permissions } = parsed.data;
     const supabase = createAdminClient();
     const { data, error } = await supabase.auth.admin.createUser({
         email,
@@ -50,12 +52,10 @@ export async function POST(request: Request) {
                 createdByAdminId: admin.recordId,
                 email,
                 fullName,
-                phone: body.phone ? String(body.phone) : null,
+                phone: phone || null,
                 role: "agent",
                 status: "active",
-                permissions: Array.isArray(body.permissions)
-                    ? body.permissions.map(String)
-                    : [],
+                permissions: sanitizeAgentPermissions(permissions),
             })
             .returning();
         return Response.json(created, { status: 201 });

@@ -1,5 +1,12 @@
 "use client";
+import { AdminSkeleton } from "@/components/admin-skeleton";
+import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
+import { Textarea } from "@/components/ui/textarea";
 
+import { adminRequest as fetch } from "@/lib/crm/admin-request";
+
+import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
@@ -9,13 +16,11 @@ import {
     Pencil,
     Plus,
     Search,
-    Trash2,
     X,
 } from "lucide-react";
 import {
     normalizePackage,
     packageCategories,
-    packageStatuses,
     type PackageCategory,
     type PackageDraft,
     type TravelPackage,
@@ -38,8 +43,27 @@ const blank: PackageDraft = {
     durationDays: 1,
     durationNights: 0,
     price: 0,
-    status: "draft",
 };
+
+function editablePackage(item: TravelPackage): PackageDraft {
+    return {
+        name: item.name,
+        category: item.category,
+        country: item.country,
+        state: item.state,
+        city: item.city,
+        description: item.description,
+        region: item.region,
+        locationLabel: item.locationLabel,
+        imageUrl: item.imageUrl,
+        hotel: item.hotel,
+        rating: item.rating,
+        features: item.features,
+        durationDays: item.durationDays,
+        durationNights: item.durationNights,
+        price: item.price,
+    };
+}
 const input =
     "h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15";
 function Field({
@@ -68,7 +92,9 @@ function PackageForm({
     onClose: () => void;
     onSaved: (value: TravelPackage) => void;
 }) {
-    const [draft, setDraft] = useState<PackageDraft>(item ?? blank);
+    const [draft, setDraft] = useState<PackageDraft>(
+        item ? editablePackage(item) : blank,
+    );
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
     const set = <K extends keyof PackageDraft>(
@@ -85,7 +111,9 @@ function PackageForm({
                 {
                     method: item ? "PATCH" : "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(draft),
+                    body: JSON.stringify(
+                        item ? { ...draft, expectedVersion: item.version } : draft,
+                    ),
                 },
             );
             const data = await response.json();
@@ -107,7 +135,7 @@ function PackageForm({
             <div className="grid gap-4 p-6 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                     <Field label="Package name">
-                        <input
+                        <Input
                             className={input}
                             required
                             value={draft.name}
@@ -117,11 +145,11 @@ function PackageForm({
                     </Field>
                 </div>
                 <Field label="Category">
-                    <select
-                        className={`${input} capitalize`}
+                    <SelectField
+                        className="h-10 capitalize"
                         value={draft.category}
-                        onChange={(e) => {
-                            const category = e.target.value as PackageCategory;
+                        onValueChange={(value) => {
+                            const category = value as PackageCategory;
                             setDraft((old) => ({
                                 ...old,
                                 category,
@@ -130,30 +158,14 @@ function PackageForm({
                                 city: "",
                             }));
                         }}
-                    >
-                        {packageCategories.map((value) => (
-                            <option key={value}>{value}</option>
-                        ))}
-                    </select>
-                </Field>
-                <Field label="Status">
-                    <select
-                        className={`${input} capitalize`}
-                        value={draft.status}
-                        onChange={(e) =>
-                            set(
-                                "status",
-                                e.target.value as PackageDraft["status"],
-                            )
-                        }
-                    >
-                        {packageStatuses.map((value) => (
-                            <option key={value}>{value}</option>
-                        ))}
-                    </select>
+                        options={packageCategories.map((value) => ({
+                            value,
+                            label: value,
+                        }))}
+                    />
                 </Field>
                 <Field label="Country">
-                    <input
+                    <Input
                         className={input}
                         required
                         readOnly={draft.category === "domestic"}
@@ -162,7 +174,7 @@ function PackageForm({
                     />
                 </Field>
                 <Field label="State / region">
-                    <input
+                    <Input
                         className={input}
                         required
                         value={draft.state}
@@ -170,7 +182,7 @@ function PackageForm({
                     />
                 </Field>
                 <Field label="City">
-                    <input
+                    <Input
                         className={input}
                         required
                         value={draft.city}
@@ -178,7 +190,7 @@ function PackageForm({
                     />
                 </Field>
                 <Field label="Display region">
-                    <input
+                    <Input
                         className={input}
                         required
                         value={draft.region}
@@ -187,7 +199,7 @@ function PackageForm({
                     />
                 </Field>
                 <Field label="Location label">
-                    <input
+                    <Input
                         className={input}
                         required
                         value={draft.locationLabel}
@@ -197,7 +209,7 @@ function PackageForm({
                 </Field>
                 <div className="sm:col-span-2">
                     <Field label="Cover image URL">
-                        <input
+                        <Input
                             className={input}
                             type="url"
                             required
@@ -207,7 +219,7 @@ function PackageForm({
                     </Field>
                 </div>
                 <Field label="Hotel / accommodation">
-                    <input
+                    <Input
                         className={input}
                         required
                         value={draft.hotel}
@@ -215,7 +227,7 @@ function PackageForm({
                     />
                 </Field>
                 <Field label="Rating">
-                    <input
+                    <Input
                         className={input}
                         type="number"
                         min="0"
@@ -227,7 +239,7 @@ function PackageForm({
                     />
                 </Field>
                 <Field label="Price per person (₹)">
-                    <input
+                    <Input
                         className={input}
                         type="number"
                         min="0"
@@ -237,7 +249,7 @@ function PackageForm({
                     />
                 </Field>
                 <Field label="Days">
-                    <input
+                    <Input
                         className={input}
                         type="number"
                         min="1"
@@ -249,7 +261,7 @@ function PackageForm({
                     />
                 </Field>
                 <Field label="Nights">
-                    <input
+                    <Input
                         className={input}
                         type="number"
                         min="0"
@@ -262,7 +274,7 @@ function PackageForm({
                 </Field>
                 <div className="sm:col-span-2">
                     <Field label="Features (comma separated)">
-                        <textarea
+                        <Textarea
                             className={`${input} h-20 py-2`}
                             value={draft.features.join(", ")}
                             onChange={(e) =>
@@ -280,7 +292,7 @@ function PackageForm({
                 </div>
                 <div className="sm:col-span-2">
                     <Field label="Description">
-                        <textarea
+                        <Textarea
                             className={`${input} h-24 py-2`}
                             required
                             value={draft.description}
@@ -295,14 +307,15 @@ function PackageForm({
                 </p>
             )}
             <div className="flex justify-end gap-3 border-t bg-slate-50 px-6 py-4">
-                <button
+                <Button
                     type="button"
                     onClick={onClose}
                     className="rounded-lg border bg-white px-4 py-2 text-sm font-semibold"
                 >
                     Cancel
-                </button>
-                <button
+                </Button>
+                <Button
+                    type="submit"
                     disabled={saving}
                     className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
                 >
@@ -311,7 +324,7 @@ function PackageForm({
                         : item
                           ? "Save changes"
                           : "Create package"}
-                </button>
+                </Button>
             </div>
         </form>
     );
@@ -407,12 +420,7 @@ export function PackageManagement() {
         setState("all");
         setCity("all");
     }
-    if (loading)
-        return (
-            <main className="grid min-h-screen place-items-center bg-slate-50 text-sm text-slate-500">
-                Loading packages from Supabase…
-            </main>
-        );
+    if (loading) return <AdminSkeleton label="Loading packages" />;
     if (error)
         return (
             <main className="grid min-h-screen place-items-center bg-slate-50 p-6">
@@ -421,23 +429,43 @@ export function PackageManagement() {
                         Packages could not be loaded
                     </h1>
                     <p className="mt-2 text-sm text-rose-700">{error}</p>
-                    <button
+                    <Button
                         className="mt-5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white"
                         onClick={() => window.location.reload()}
                     >
                         Try again
-                    </button>
+                    </Button>
                 </div>
             </main>
         );
-    async function remove(item: TravelPackage) {
-        if (!window.confirm(`Delete “${item.name}”?`)) return;
-        const response = await fetch(`/api/packages/${item.id}`, {
-            method: "DELETE",
+    async function runLifecycle(
+        item: TravelPackage,
+        command: "publish" | "unpublish" | "retire" | "restore",
+    ) {
+        const reason =
+            command === "retire" || command === "restore"
+                ? window.prompt(
+                      command === "retire"
+                          ? `Why is “${item.name}” being retired?`
+                          : `Why is “${item.name}” being restored?`,
+                  )
+                : null;
+        if ((command === "retire" || command === "restore") && !reason?.trim())
+            return;
+        const response = await fetch(`/api/packages/${item.id}/commands`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                command,
+                expectedVersion: item.version,
+                ...(reason ? { reason: reason.trim() } : {}),
+            }),
         });
         const data = await response.json();
-        if (response.ok) setItems((old) => old.filter((x) => x.id !== item.id));
-        else setError(data.error ?? "Unable to delete package");
+        if (response.ok) {
+            const updated = normalizePackage(data);
+            setItems((old) => old.map((value) => value.id === updated.id ? updated : value));
+        } else setError(data.error ?? "Unable to change package lifecycle");
     }
 
     return (
@@ -460,13 +488,13 @@ export function PackageManagement() {
                             experiences.
                         </p>
                     </div>
-                    <button
+                    <Button
                         onClick={() => setEditing("new")}
                         className="inline-flex w-fit items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white"
                     >
                         <Plus className="size-4" />
                         New package
-                    </button>
+                    </Button>
                 </div>
                 <section className="mb-6 grid gap-4 sm:grid-cols-3">
                     <div className="rounded-2xl border bg-white p-5 shadow-sm">
@@ -499,64 +527,70 @@ export function PackageManagement() {
                     <div className="grid gap-3 lg:grid-cols-[2fr_repeat(4,1fr)]">
                         <div className="relative">
                             <Search className="absolute left-3 top-3 size-4 text-slate-400" />
-                            <input
+                            <Input
                                 className={`${input} pl-9`}
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Search packages or destinations…"
                             />
                         </div>
-                        <select
-                            className={`${input} capitalize`}
+                        <SelectField
+                            className="h-10 capitalize"
                             value={category}
-                            onChange={(e) =>
-                                resetLocation(
-                                    e.target.value as PackageCategory | "all",
-                                )
+                            onValueChange={(value) =>
+                                resetLocation(value as PackageCategory | "all")
                             }
-                        >
-                            <option value="all">All categories</option>
-                            {packageCategories.map((x) => (
-                                <option key={x}>{x}</option>
-                            ))}
-                        </select>
-                        <select
-                            className={input}
+                            options={[
+                                { value: "all", label: "All categories" },
+                                ...packageCategories.map((value) => ({
+                                    value,
+                                    label: value,
+                                })),
+                            ]}
+                        />
+                        <SelectField
+                            className="h-10"
                             value={country}
-                            onChange={(e) => {
-                                setCountry(e.target.value);
+                            onValueChange={(value) => {
+                                setCountry(value);
                                 setState("all");
                                 setCity("all");
                             }}
-                        >
-                            <option value="all">All countries</option>
-                            {countries.map((x) => (
-                                <option key={x}>{x}</option>
-                            ))}
-                        </select>
-                        <select
-                            className={input}
+                            options={[
+                                { value: "all", label: "All countries" },
+                                ...countries.map((value) => ({
+                                    value,
+                                    label: value,
+                                })),
+                            ]}
+                        />
+                        <SelectField
+                            className="h-10"
                             value={state}
-                            onChange={(e) => {
-                                setState(e.target.value);
+                            onValueChange={(value) => {
+                                setState(value);
                                 setCity("all");
                             }}
-                        >
-                            <option value="all">All states</option>
-                            {states.map((x) => (
-                                <option key={x}>{x}</option>
-                            ))}
-                        </select>
-                        <select
-                            className={input}
+                            options={[
+                                { value: "all", label: "All states" },
+                                ...states.map((value) => ({
+                                    value,
+                                    label: value,
+                                })),
+                            ]}
+                        />
+                        <SelectField
+                            className="h-10"
                             value={city}
-                            onChange={(e) => setCity(e.target.value)}
-                        >
-                            <option value="all">All cities</option>
-                            {cities.map((x) => (
-                                <option key={x}>{x}</option>
-                            ))}
-                        </select>
+                            onValueChange={setCity}
+                            options={[
+                                { value: "all", label: "All cities" },
+                                ...cities.map((value) => ({
+                                    value,
+                                    label: value,
+                                })),
+                            ]}
+                        />
                     </div>
                 </section>
                 <section className="mt-6 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
@@ -610,22 +644,36 @@ export function PackageManagement() {
                                         </p>
                                     </div>
                                     <div className="flex gap-1">
-                                        <button
+                                        {item.status !== "retired" && <Button
                                             title="Edit"
                                             onClick={() => setEditing(item)}
                                             className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600"
                                         >
                                             <Pencil className="size-4" />
-                                        </button>
-                                        <button
-                                            title="Delete"
-                                            onClick={() => remove(item)}
-                                            className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                                        >
-                                            <Trash2 className="size-4" />
-                                        </button>
+                                        </Button>}
+                                        {(item.status === "draft" || item.status === "inactive") && <Button
+                                            onClick={() => runLifecycle(item, "publish")}
+                                            className="rounded-lg px-2 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
+                                        >Publish</Button>}
+                                        {item.status === "active" && <Button
+                                            onClick={() => runLifecycle(item, "unpublish")}
+                                            className="rounded-lg px-2 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-50"
+                                        >Unpublish</Button>}
+                                        {item.status !== "retired" && <Button
+                                            onClick={() => runLifecycle(item, "retire")}
+                                            className="rounded-lg px-2 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                                        >Retire</Button>}
+                                        {item.status === "retired" && <Button
+                                            onClick={() => runLifecycle(item, "restore")}
+                                            className="rounded-lg px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                                        >Restore</Button>}
                                     </div>
                                 </div>
+                                {item.retirementReason && (
+                                    <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                                        Retired: {item.retirementReason}
+                                    </p>
+                                )}
                             </div>
                         </article>
                     ))}
@@ -657,9 +705,9 @@ export function PackageManagement() {
                                     details.
                                 </p>
                             </div>
-                            <button onClick={() => setEditing(null)}>
+                            <Button onClick={() => setEditing(null)}>
                                 <X className="size-5" />
-                            </button>
+                            </Button>
                         </div>
                         <PackageForm
                             item={editing === "new" ? null : editing}

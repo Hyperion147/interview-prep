@@ -1,12 +1,27 @@
 "use client";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { SelectField } from "@/components/ui/select-field";
 
-import { FormEvent, useMemo, useState } from "react";
 import {
-    ChevronDown,
+    Table,
+    TableHeader,
+    TableBody,
+    TableRow,
+    TableHead,
+    TableCell,
+} from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import {
     Pencil,
     Plus,
     Search,
-    Trash2,
+    MessageCircle,
+    PauseCircle,
+    PlayCircle,
+    AlertTriangle,
     UserRound,
     X,
 } from "lucide-react";
@@ -18,7 +33,7 @@ import {
     type LeadDraft,
     type LeadStatus,
 } from "./types";
-import { SummaryChatBot } from "../chatbot/summary-chatbot";
+import { LeadAutomationPanel } from "./lead-automation-panel";
 
 const emptyDraft: LeadDraft = {
     fullName: "",
@@ -71,10 +86,12 @@ const inputClass =
 
 function LeadForm({
     initial,
+    canReadFinance,
     onCancel,
     onSave,
 }: {
     initial: LeadDraft;
+    canReadFinance: boolean;
     onCancel: () => void;
     onSave: (lead: LeadDraft) => void | Promise<void>;
 }) {
@@ -90,7 +107,9 @@ function LeadForm({
         try {
             await onSave(draft);
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Failed to save lead");
+            setError(
+                err instanceof Error ? err.message : "Failed to save lead",
+            );
             setSaving(false);
         }
     }
@@ -99,7 +118,7 @@ function LeadForm({
         <form onSubmit={submit}>
             <div className="grid gap-4 p-6 sm:grid-cols-2">
                 <Field label="Full name">
-                    <input
+                    <Input
                         className={inputClass}
                         onChange={(e) => set("fullName", e.target.value)}
                         placeholder="e.g. Aditi Sharma"
@@ -108,7 +127,7 @@ function LeadForm({
                     />
                 </Field>
                 <Field label="Email address">
-                    <input
+                    <Input
                         className={inputClass}
                         onChange={(e) => set("email", e.target.value)}
                         placeholder="name@example.com"
@@ -118,7 +137,7 @@ function LeadForm({
                     />
                 </Field>
                 <Field label="Phone number">
-                    <input
+                    <Input
                         className={inputClass}
                         onChange={(e) => set("phone", e.target.value)}
                         placeholder="+91 98765 43210"
@@ -127,7 +146,7 @@ function LeadForm({
                     />
                 </Field>
                 <Field label="Destination">
-                    <input
+                    <Input
                         className={inputClass}
                         onChange={(e) => set("destination", e.target.value)}
                         placeholder="e.g. Canada"
@@ -135,38 +154,21 @@ function LeadForm({
                         value={draft.destination}
                     />
                 </Field>
-                <Field label="Status">
-                    <select
-                        className={inputClass}
-                        onChange={(e) =>
-                            set("status", e.target.value as LeadStatus)
-                        }
-                        value={draft.status}
-                    >
-                        {leadStatuses.map((status) => (
-                            <option key={status} value={status}>
-                                {labels[status]}
-                            </option>
-                        ))}
-                    </select>
-                </Field>
                 <Field label="Lead source">
-                    <select
-                        className={inputClass}
-                        onChange={(e) =>
-                            set("source", e.target.value as LeadDraft["source"])
+                    <SelectField
+                        className="h-10"
+                        onValueChange={(value) =>
+                            set("source", value as LeadDraft["source"])
                         }
                         value={draft.source}
-                    >
-                        {leadSources.map((source) => (
-                            <option key={source} value={source}>
-                                {source.replaceAll("_", " ")}
-                            </option>
-                        ))}
-                    </select>
+                        options={leadSources.map((value) => ({
+                            value,
+                            label: value.replaceAll("_", " "),
+                        }))}
+                    />
                 </Field>
                 <Field label="Number of travelers">
-                    <input
+                    <Input
                         className={inputClass}
                         min="1"
                         onChange={(e) =>
@@ -177,8 +179,8 @@ function LeadForm({
                         value={draft.travelers}
                     />
                 </Field>
-                <Field label="Estimated value (₹)">
-                    <input
+                {canReadFinance && <Field label="Estimated value (₹)">
+                    <Input
                         className={inputClass}
                         min="0"
                         onChange={(e) =>
@@ -187,9 +189,9 @@ function LeadForm({
                         type="number"
                         value={draft.estimatedValue}
                     />
-                </Field>
+                </Field>}
                 <Field label="Next follow-up">
-                    <input
+                    <Input
                         className={inputClass}
                         onChange={(e) => set("nextFollowUpAt", e.target.value)}
                         type="date"
@@ -198,7 +200,7 @@ function LeadForm({
                 </Field>
                 <div className="sm:col-span-2">
                     <Field label="Notes">
-                        <textarea
+                        <Textarea
                             className={`${inputClass} h-24 resize-none py-2.5`}
                             onChange={(e) => set("notes", e.target.value)}
                             placeholder="Add context, requirements, or the next action…"
@@ -213,20 +215,20 @@ function LeadForm({
                         {error}
                     </p>
                 )}
-                <button
+                <Button
                     className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
                     onClick={onCancel}
                     type="button"
                 >
                     Cancel
-                </button>
-                <button
+                </Button>
+                <Button
                     className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
                     disabled={saving}
                     type="submit"
                 >
                     {saving ? "Saving…" : "Save lead"}
-                </button>
+                </Button>
             </div>
         </form>
     );
@@ -260,13 +262,13 @@ function Dialog({
                             {subtitle}
                         </p>
                     </div>
-                    <button
+                    <Button
                         aria-label="Close dialog"
                         className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
                         onClick={onClose}
                     >
                         <X className="size-5" />
-                    </button>
+                    </Button>
                 </div>
                 {children}
             </div>
@@ -274,19 +276,39 @@ function Dialog({
     );
 }
 
-export function LeadManager() {
-    const { leads, createLead, updateLead, deleteLead } = useLeads();
+export function LeadManager({ canWrite, canUseAi, canManageAutomation, canReadFinance }: { canWrite: boolean; canUseAi: boolean; canManageAutomation: boolean; canReadFinance: boolean }) {
+    const { leads, createLead, updateLead, commandLead } = useLeads();
+    async function runLeadCommand(lead: Lead, command: "mark_contacted" | "qualify" | "close_lost" | "reopen") {
+        const requiresReason = command === "close_lost" || command === "reopen";
+        const reason = requiresReason ? window.prompt(command === "close_lost" ? "Why was this lead lost?" : "Why is this lead being reopened?")?.trim() : undefined;
+        if (requiresReason && !reason) return;
+        try { await commandLead(lead, command, reason); }
+        catch (error) { toast.error(error instanceof Error ? error.message : "Could not change lead state"); }
+    }
     const [search, setSearch] = useState("");
     const [status, setStatus] = useState<LeadStatus | "all">("all");
     const [editing, setEditing] = useState<Lead | "new" | null>(null);
-    const [deleting, setDeleting] = useState<Lead | null>(null);
-    const [deleteError, setDeleteError] = useState<string | null>(null);
-    const [deletingBusy, setDeletingBusy] = useState(false);
+    const [automating, setAutomating] = useState<Lead | null>(null);
+    const [reviewOnly, setReviewOnly] = useState(false);
+    const [globalAutomation, setGlobalAutomation] = useState(false);
+    const [globalAutomationVersion, setGlobalAutomationVersion] = useState(1);
+    useEffect(() => {
+        if (!canManageAutomation) return;
+        fetch("/api/whatsapp/settings")
+            .then((response) => (response.ok ? response.json() : null))
+            .then((settings) => {
+                if (settings) {
+                    setGlobalAutomation(settings.whatsappAutoReplyEnabled);
+                    setGlobalAutomationVersion(settings.version);
+                }
+            });
+    }, [canManageAutomation]);
     const filtered = useMemo(
         () =>
             leads.filter(
                 (lead) =>
                     (status === "all" || lead.status === status) &&
+                    (!reviewOnly || lead.handoffRequired) &&
                     [
                         lead.fullName,
                         lead.email,
@@ -296,9 +318,11 @@ export function LeadManager() {
                         value.toLowerCase().includes(search.toLowerCase()),
                     ),
             ),
-        [leads, search, status],
+        [leads, reviewOnly, search, status],
     );
-    const pipelineValue = leads.reduce(
+    const pipelineValue = leads.filter(
+        (lead) => lead.status !== "won" && lead.status !== "lost",
+    ).reduce(
         (sum, lead) => sum + lead.estimatedValue,
         0,
     );
@@ -306,247 +330,325 @@ export function LeadManager() {
     return (
         <main className="min-h-screen bg-slate-50 text-slate-900">
             <header className="border-b border-slate-200 bg-white px-5 py-5 sm:px-8">
-                    <p className="text-xs font-semibold uppercase tracking-[.18em] text-blue-600">
-                        CRM
-                    </p>
-                    <h1 className="mt-1 text-2xl font-bold text-slate-950">
-                        Lead management
-                    </h1>
-                </header>
-                <SummaryChatBot />
-                <div className="p-5 sm:p-8">
-                    <section className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-                        <div>
-                            <h2 className="text-xl font-bold">
-                                Your sales pipeline
-                            </h2>
-                            <p className="mt-1 text-sm text-slate-500">
-                                Create, qualify, and track every travel enquiry.
-                            </p>
-                        </div>
-                        <button
+                <p className="text-xs font-semibold uppercase tracking-[.18em] text-blue-600">
+                    CRM
+                </p>
+                <h1 className="mt-1 text-2xl font-bold text-slate-950">
+                    Lead management
+                </h1>
+            </header>
+            <div className="p-5 sm:p-8">
+                <section className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+                    <div>
+                        <h2 className="text-xl font-bold">
+                            Your sales pipeline
+                        </h2>
+                        <p className="mt-1 text-sm text-slate-500">
+                            Create, qualify, and track every travel enquiry.
+                        </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                        {canManageAutomation && <Button
+                            variant="outline"
+                            onClick={async () => {
+                                const enabled = !globalAutomation;
+                                const response = await fetch(
+                                    "/api/whatsapp/settings",
+                                    {
+                                        method: "PATCH",
+                                        headers: {
+                                            "Content-Type": "application/json",
+                                        },
+                                        body: JSON.stringify({
+                                            enabled,
+                                            expectedVersion: globalAutomationVersion,
+                                            reason: enabled
+                                                ? "Staff enabled global automatic replies"
+                                                : "Staff paused global automatic replies",
+                                        }),
+                                    },
+                                );
+                                if (response.ok) {
+                                    const settings = await response.json();
+                                    setGlobalAutomation(settings.whatsappAutoReplyEnabled);
+                                    setGlobalAutomationVersion(settings.version);
+                                } else {
+                                    toast.error("Messaging policy changed. Reload and try again.");
+                                }
+                            }}
+                        >
+                            {globalAutomation ? (
+                                <PauseCircle />
+                            ) : (
+                                <PlayCircle />
+                            )}
+                            {globalAutomation
+                                ? "Pause AI replies"
+                                : "Resume AI replies"}
+                        </Button>}
+                        {canWrite && <Button
                             className="inline-flex w-fit items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
                             onClick={() => setEditing("new")}
                         >
-                            <Plus className="size-4" />
-                            Add lead
-                        </button>
-                    </section>
+                            <Plus className="size-4" /> Add lead
+                        </Button>}
+                    </div>
+                </section>
 
-                    <section className="mb-6 grid gap-4 sm:grid-cols-3">
-                        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                            <p className="text-sm text-slate-500">
-                                Total leads
-                            </p>
-                            <p className="mt-2 text-3xl font-bold">
-                                {leads.length}
-                            </p>
+                <section className="mb-6 grid gap-4 sm:grid-cols-3">
+                    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <p className="text-sm text-slate-500">Total leads</p>
+                        <p className="mt-2 text-3xl font-bold">
+                            {leads.length}
+                        </p>
+                    </div>
+                    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <p className="text-sm text-slate-500">
+                            Qualified leads
+                        </p>
+                        <p className="mt-2 text-3xl font-bold">
+                            {
+                                leads.filter(
+                                    (lead) => lead.status === "qualified",
+                                ).length
+                            }
+                        </p>
+                    </div>
+                    {canReadFinance && <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <p className="text-sm text-slate-500">Estimated open pipeline</p>
+                        <p className="mt-2 text-3xl font-bold">
+                            ₹{pipelineValue.toLocaleString("en-IN")}
+                        </p>
+                    </div>}
+                </section>
+
+                <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                    <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row">
+                        <div className="relative flex-1">
+                            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+                            <Input
+                                aria-label="Search leads"
+                                className={`${inputClass} pl-9`}
+                                onChange={(e) => setSearch(e.target.value)}
+                                placeholder="Search name, email, phone, or destination…"
+                                value={search}
+                            />
                         </div>
-                        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                            <p className="text-sm text-slate-500">
-                                Qualified leads
-                            </p>
-                            <p className="mt-2 text-3xl font-bold">
-                                {
-                                    leads.filter(
-                                        (lead) => lead.status === "qualified",
-                                    ).length
+                        <div>
+                            <SelectField
+                                aria-label="Filter by status"
+                                className="h-10 min-w-44 capitalize"
+                                onValueChange={(value) =>
+                                    setStatus(value as LeadStatus | "all")
                                 }
-                            </p>
+                                value={status}
+                                options={[
+                                    { value: "all", label: "All statuses" },
+                                    ...leadStatuses.map((value) => ({
+                                        value,
+                                        label: labels[value],
+                                    })),
+                                ]}
+                            />
                         </div>
-                        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                            <p className="text-sm text-slate-500">
-                                Pipeline value
-                            </p>
-                            <p className="mt-2 text-3xl font-bold">
-                                ₹{pipelineValue.toLocaleString("en-IN")}
-                            </p>
-                        </div>
-                    </section>
-
-                    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                        <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row">
-                            <div className="relative flex-1">
-                                <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-                                <input
-                                    aria-label="Search leads"
-                                    className={`${inputClass} pl-9`}
-                                    onChange={(e) => setSearch(e.target.value)}
-                                    placeholder="Search name, email, phone, or destination…"
-                                    value={search}
-                                />
-                            </div>
-                            <div className="relative">
-                                <select
-                                    aria-label="Filter by status"
-                                    className={`${inputClass} min-w-44 appearance-none pr-9 capitalize`}
-                                    onChange={(e) =>
-                                        setStatus(
-                                            e.target.value as
-                                                | LeadStatus
-                                                | "all",
-                                        )
-                                    }
-                                    value={status}
-                                >
-                                    <option value="all">All statuses</option>
-                                    {leadStatuses.map((item) => (
-                                        <option key={item} value={item}>
-                                            {labels[item]}
-                                        </option>
-                                    ))}
-                                </select>
-                                <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-                            </div>
-                        </div>
-                        <div className="overflow-x-auto">
-                            <table className="w-full min-w-[940px] text-left text-sm">
-                                <thead className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
-                                    <tr>
-                                        <th className="px-5 py-3 font-semibold">
-                                            Lead
-                                        </th>
-                                        <th className="px-5 py-3 font-semibold">
-                                            Destination
-                                        </th>
-                                        <th className="px-5 py-3 font-semibold">
-                                            Status
-                                        </th>
-                                        <th className="px-5 py-3 font-semibold">
-                                            Value
-                                        </th>
-                                        <th className="px-5 py-3 font-semibold">
-                                            Follow-up
-                                        </th>
-                                        <th className="px-5 py-3 text-right font-semibold">
-                                            Actions
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100">
-                                    {filtered.map((lead) => (
-                                        <tr
-                                            className="hover:bg-slate-50/70"
-                                            key={lead.id}
-                                        >
-                                            <td className="px-5 py-4">
-                                                <div className="flex items-center gap-3">
-                                                    <div className="grid size-10 place-items-center rounded-full bg-blue-50 font-bold text-blue-700">
-                                                        {lead.fullName
-                                                            .split(" ")
-                                                            .map(
-                                                                (part) =>
-                                                                    part[0],
-                                                            )
-                                                            .slice(0, 2)
-                                                            .join("")}
-                                                    </div>
-                                                    <div>
-                                                        <p className="font-semibold text-slate-900">
-                                                            {lead.fullName}
-                                                        </p>
-                                                        <p className="text-xs text-slate-500">
-                                                            {lead.email} ·{" "}
-                                                            {lead.phone}
-                                                        </p>
-                                                    </div>
+                        <Button
+                            variant={reviewOnly ? "default" : "outline"}
+                            onClick={() => setReviewOnly((current) => !current)}
+                        >
+                            <AlertTriangle /> Needs review
+                        </Button>
+                    </div>
+                    <div className="overflow-x-auto">
+                        <Table className="w-full min-w-[940px] text-left text-sm">
+                            <TableHeader className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
+                                <TableRow>
+                                    <TableHead className="px-5 py-3 font-semibold">
+                                        Lead
+                                    </TableHead>
+                                    <TableHead className="px-5 py-3 font-semibold">
+                                        Destination
+                                    </TableHead>
+                                    <TableHead className="px-5 py-3 font-semibold">
+                                        Status
+                                    </TableHead>
+                                    {canReadFinance && <TableHead className="px-5 py-3 font-semibold">
+                                        Estimated value
+                                    </TableHead>}
+                                    <TableHead className="px-5 py-3 font-semibold">
+                                        Follow-up
+                                    </TableHead>
+                                    <TableHead className="px-5 py-3 text-right font-semibold">
+                                        Actions
+                                    </TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody className="divide-y divide-slate-100">
+                                {filtered.map((lead) => (
+                                    <TableRow
+                                        className="hover:bg-slate-50/70"
+                                        key={lead.id}
+                                    >
+                                        <TableCell className="px-5 py-4">
+                                            <div className="flex items-center gap-3">
+                                                <div className="grid size-10 place-items-center rounded-full bg-blue-50 font-bold text-blue-700">
+                                                    {lead.fullName
+                                                        .split(" ")
+                                                        .map((part) => part[0])
+                                                        .slice(0, 2)
+                                                        .join("")}
                                                 </div>
-                                            </td>
-                                            <td className="px-5 py-4">
-                                                <p className="font-medium">
-                                                    {lead.destination}
-                                                </p>
-                                                <p className="text-xs capitalize text-slate-500">
-                                                    {lead.travelers} traveler
-                                                    {lead.travelers === 1
-                                                        ? ""
-                                                        : "s"}{" "}
-                                                    ·{" "}
-                                                    {lead.source.replaceAll(
-                                                        "_",
-                                                        " ",
+                                                <div>
+                                                    <p className="font-semibold text-slate-900">
+                                                        {lead.fullName}
+                                                        {lead.unreadWhatsApp >
+                                                            0 && (
+                                                            <span className="ml-2 rounded-full bg-emerald-600 px-1.5 py-0.5 text-[10px] text-white">
+                                                                {
+                                                                    lead.unreadWhatsApp
+                                                                }{" "}
+                                                                new
+                                                            </span>
+                                                        )}
+                                                    </p>
+                                                    <p className="text-xs text-slate-500">
+                                                        {lead.email} ·{" "}
+                                                        {lead.phone}
+                                                    </p>
+                                                    {lead.lastWhatsAppMessage && (
+                                                        <p className="mt-1 max-w-64 truncate text-xs text-emerald-700">
+                                                            {
+                                                                lead.lastWhatsAppMessage
+                                                            }
+                                                        </p>
                                                     )}
-                                                </p>
-                                            </td>
-                                            <td className="px-5 py-4">
-                                                <span
-                                                    className={`rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${statusStyles[lead.status]}`}
-                                                >
-                                                    {labels[lead.status]}
-                                                </span>
-                                            </td>
-                                            <td className="px-5 py-4 font-semibold">
-                                                ₹
-                                                {lead.estimatedValue.toLocaleString(
-                                                    "en-IN",
-                                                )}
-                                            </td>
-                                            <td className="px-5 py-4 text-slate-600">
-                                                {lead.nextFollowUpAt
-                                                    ? new Intl.DateTimeFormat(
-                                                          "en-IN",
-                                                          {
-                                                              day: "numeric",
-                                                              month: "short",
-                                                              year: "numeric",
-                                                          },
-                                                      ).format(
-                                                          new Date(
-                                                              `${lead.nextFollowUpAt}T00:00:00`,
-                                                          ),
-                                                      )
-                                                    : "Not scheduled"}
-                                            </td>
-                                            <td className="px-5 py-4">
-                                                <div className="flex justify-end gap-1">
-                                                    <button
-                                                        aria-label={`Edit ${lead.fullName}`}
-                                                        className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600"
-                                                        onClick={() =>
-                                                            setEditing(lead)
-                                                        }
-                                                    >
-                                                        <Pencil className="size-4" />
-                                                    </button>
-                                                    <button
-                                                        aria-label={`Delete ${lead.fullName}`}
-                                                        className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                                                        onClick={() => {
-                                                            setDeleteError(null);
-                                                            setDeleting(lead);
-                                                        }}
-                                                    >
-                                                        <Trash2 className="size-4" />
-                                                    </button>
                                                 </div>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                    {filtered.length === 0 && (
-                                        <tr>
-                                            <td
-                                                className="px-5 py-16 text-center"
-                                                colSpan={6}
+                                            </div>
+                                        </TableCell>
+                                        <TableCell className="px-5 py-4">
+                                            <p className="font-medium">
+                                                {lead.destination}
+                                            </p>
+                                            <p className="text-xs capitalize text-slate-500">
+                                                {lead.travelers} traveler
+                                                {lead.travelers === 1
+                                                    ? ""
+                                                    : "s"}{" "}
+                                                ·{" "}
+                                                {lead.source.replaceAll(
+                                                    "_",
+                                                    " ",
+                                                )}
+                                            </p>
+                                        </TableCell>
+                                        <TableCell className="px-5 py-4">
+                                            <span
+                                                className={`rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${statusStyles[lead.status]}`}
                                             >
-                                                <UserRound className="mx-auto size-8 text-slate-300" />
-                                                <p className="mt-3 font-semibold text-slate-700">
-                                                    No leads found
-                                                </p>
-                                                <p className="mt-1 text-sm text-slate-500">
-                                                    Try changing your search or
-                                                    status filter.
-                                                </p>
-                                            </td>
-                                        </tr>
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
-                        <div className="border-t border-slate-100 px-5 py-3 text-sm text-slate-500">
-                            Showing {filtered.length} of {leads.length} leads
-                        </div>
-                    </section>
-                </div>
+                                                {labels[lead.status]}
+                                            </span>
+                                            <div className="mt-2 flex gap-1">
+                                                {lead.handoffRequired && (
+                                                    <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
+                                                        Review
+                                                    </span>
+                                                )}
+                                                {lead.aiPriority && (
+                                                    <span className="rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold capitalize text-violet-700">
+                                                        {lead.aiPriority}
+                                                    </span>
+                                                )}
+                                                {lead.whatsappDeliveryFailed && (
+                                                    <span className="rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">
+                                                        Delivery failed
+                                                    </span>
+                                                )}
+                                                {lead.tripStage && (
+                                                    <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold capitalize text-indigo-700">
+                                                        {lead.tripStage} · proposal v{lead.proposalRevision}
+                                                    </span>
+                                                )}
+                                                {lead.pendingOperationalTasks > 0 && (
+                                                    <span className="rounded bg-cyan-50 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-700">
+                                                        {lead.pendingOperationalTasks} ops task{lead.pendingOperationalTasks === 1 ? "" : "s"}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </TableCell>
+                                        {canReadFinance && <TableCell className="px-5 py-4 font-semibold">
+                                            ₹
+                                            {lead.estimatedValue.toLocaleString(
+                                                "en-IN",
+                                            )}
+                                        </TableCell>}
+                                        <TableCell className="px-5 py-4 text-slate-600">
+                                            {lead.nextFollowUpAt
+                                                ? new Intl.DateTimeFormat(
+                                                      "en-IN",
+                                                      {
+                                                          day: "numeric",
+                                                          month: "short",
+                                                          year: "numeric",
+                                                      },
+                                                  ).format(
+                                                      new Date(
+                                                          `${lead.nextFollowUpAt}T00:00:00`,
+                                                      ),
+                                                  )
+                                                : "Not scheduled"}
+                                        </TableCell>
+                                        <TableCell className="px-5 py-4">
+                                            <div className="flex justify-end gap-1">
+                                                {canWrite && lead.status === "new" && <Button title="Mark contacted" className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600" onClick={() => void runLeadCommand(lead, "mark_contacted")}><UserRound className="size-4" /></Button>}
+                                                {canWrite && lead.status === "contacted" && <Button title="Confirm qualification" className="rounded-lg p-2 text-slate-400 hover:bg-emerald-50 hover:text-emerald-600" onClick={() => void runLeadCommand(lead, "qualify")}><PlayCircle className="size-4" /></Button>}
+                                                {canWrite && ["new", "contacted", "qualified", "proposal_sent"].includes(lead.status) && <Button title="Close as lost" className="rounded-lg p-2 text-slate-400 hover:bg-amber-50 hover:text-amber-700" onClick={() => void runLeadCommand(lead, "close_lost")}><PauseCircle className="size-4" /></Button>}
+                                                {canWrite && lead.status === "lost" && <Button title="Reopen lead" className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600" onClick={() => void runLeadCommand(lead, "reopen")}><PlayCircle className="size-4" /></Button>}
+                                                {canUseAi && <Button
+                                                    aria-label={`Open WhatsApp automation for ${lead.fullName}`}
+                                                    className="rounded-lg p-2 text-slate-400 hover:bg-emerald-50 hover:text-emerald-600"
+                                                    onClick={() =>
+                                                        setAutomating(lead)
+                                                    }
+                                                >
+                                                    <MessageCircle className="size-4" />
+                                                </Button>}
+                                                {canWrite && <Button
+                                                    aria-label={`Edit ${lead.fullName}`}
+                                                    className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600"
+                                                    onClick={() =>
+                                                        setEditing(lead)
+                                                    }
+                                                >
+                                                    <Pencil className="size-4" />
+                                                </Button>}
+                                            </div>
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                                {filtered.length === 0 && (
+                                    <TableRow>
+                                        <TableCell
+                                            className="px-5 py-16 text-center"
+                                            colSpan={6}
+                                        >
+                                            <UserRound className="mx-auto size-8 text-slate-300" />
+                                            <p className="mt-3 font-semibold text-slate-700">
+                                                No leads found
+                                            </p>
+                                            <p className="mt-1 text-sm text-slate-500">
+                                                Try changing your search or
+                                                status filter.
+                                            </p>
+                                        </TableCell>
+                                    </TableRow>
+                                )}
+                            </TableBody>
+                        </Table>
+                    </div>
+                    <div className="border-t border-slate-100 px-5 py-3 text-sm text-slate-500">
+                        Showing {filtered.length} of {leads.length} leads
+                    </div>
+                </section>
+            </div>
 
             {editing && (
                 <Dialog
@@ -559,67 +661,22 @@ export function LeadManager() {
                     title={editing === "new" ? "Create lead" : "Edit lead"}
                 >
                     <LeadForm
+                        canReadFinance={canReadFinance}
                         initial={editing === "new" ? emptyDraft : editing}
                         onCancel={() => setEditing(null)}
                         onSave={async (draft) => {
-                            if (editing === "new") await createLead(draft);
-                            else await updateLead(editing.id, draft);
+                            if (editing === "new") await createLead(draft, canReadFinance);
+                            else await updateLead(editing.id, draft, canReadFinance);
                             setEditing(null);
                         }}
                     />
                 </Dialog>
             )}
-            {deleting && (
-                <Dialog
-                    onClose={() => setDeleting(null)}
-                    subtitle="This action cannot be undone."
-                    title="Delete lead?"
-                >
-                    <div className="p-6">
-                        <p className="text-sm text-slate-600">
-                            You are about to permanently delete{" "}
-                            <strong className="text-slate-900">
-                                {deleting.fullName}
-                            </strong>{" "}
-                            from the lead pipeline.
-                        </p>
-                        <div className="mt-6 flex items-center justify-end gap-3">
-                            {deleteError && (
-                                <p className="mr-auto text-sm font-medium text-rose-600">
-                                    {deleteError}
-                                </p>
-                            )}
-                            <button
-                                className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700"
-                                onClick={() => setDeleting(null)}
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
-                                disabled={deletingBusy}
-                                onClick={async () => {
-                                    setDeletingBusy(true);
-                                    setDeleteError(null);
-                                    try {
-                                        await deleteLead(deleting.id);
-                                        setDeleting(null);
-                                    } catch (err) {
-                                        setDeleteError(
-                                            err instanceof Error
-                                                ? err.message
-                                                : "Failed to delete lead",
-                                        );
-                                    } finally {
-                                        setDeletingBusy(false);
-                                    }
-                                }}
-                            >
-                                {deletingBusy ? "Deleting…" : "Delete lead"}
-                            </button>
-                        </div>
-                    </div>
-                </Dialog>
+            {automating && (
+                <LeadAutomationPanel
+                    lead={automating}
+                    onClose={() => setAutomating(null)}
+                />
             )}
         </main>
     );
