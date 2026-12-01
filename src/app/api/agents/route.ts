@@ -1,6 +1,8 @@
-import { desc } from "drizzle-orm";
+import { desc, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { agents } from "@/db/schema/auth";
+import { travelerGroups } from "@/db/schema/travelers";
+import { leadAutomation } from "@/db/schema/whatsapp";
 import { requireAdmin } from "@/lib/auth/authorization";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sanitizeAgentPermissions } from "@/lib/auth/permissions";
@@ -14,7 +16,12 @@ export async function GET() {
             { status: 403 },
         );
     return Response.json(
-        await db.select().from(agents).orderBy(desc(agents.createdAt)),
+        await db.select({
+            agent: agents,
+            activeGroups: sql<number>`(select count(*)::int from ${travelerGroups} where ${travelerGroups.assignedAgentId}=${agents.id} and ${travelerGroups.status} not in ('completed','cancelled'))`,
+            openConversations: sql<number>`(select count(*)::int from ${leadAutomation} where ${leadAutomation.assignedAgentId}=${agents.id} and ${leadAutomation.inboxStatus}='open')`,
+            handoffs: sql<number>`(select count(*)::int from ${leadAutomation} where ${leadAutomation.assignedAgentId}=${agents.id} and ${leadAutomation.handoffRequired})`,
+        }).from(agents).orderBy(desc(agents.createdAt)).then((rows) => rows.map(({ agent, ...workload }) => ({ ...agent, ...workload }))),
     );
 }
 

@@ -8,6 +8,7 @@ const fields = {
     status: z.enum(["scheduled", "completed", "cancelled", "missed"]),
     channel: z.enum(["call", "email", "whatsapp", "meeting"]),
     priority: z.enum(["low", "medium", "high"]),
+    category: z.enum(["sales", "operations"]),
     notes: z.string().trim().max(5000).nullable(),
     outcome: z.string().trim().max(5000).nullable(),
     completedAt: isoTimestampSchema.nullable(),
@@ -18,12 +19,13 @@ export const createFollowUpSchema = z.object({
     status: z.literal("scheduled").default("scheduled"),
     channel: fields.channel.optional().default("call"),
     priority: fields.priority.optional().default("medium"),
+    category: fields.category.optional().default("sales"),
     notes: fields.notes.optional().default(null),
     outcome: fields.outcome.optional().default(null),
     completedAt: fields.completedAt.optional().default(null),
 }).strict();
 export const updateFollowUpSchema = z.object(fields)
-    .omit({ status: true, scheduledAt: true, outcome: true, completedAt: true })
+    .omit({ status: true, scheduledAt: true, outcome: true, completedAt: true, category: true })
     .partial()
     .extend({ expectedVersion: z.number().int().safe().positive() })
     .strict()

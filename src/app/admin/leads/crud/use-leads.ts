@@ -6,7 +6,7 @@ import { useEffect, useReducer } from "react";
 import type { Lead, LeadDraft } from "./types";
 
 type LeadRow = Omit<Lead, "estimatedValue" | "nextFollowUpAt" | "notes"> & {
-    estimatedValue: string;
+    estimatedValue: string | null;
     nextFollowUpAt: string | null;
     notes: string | null;
 };
@@ -28,6 +28,11 @@ function normalizeLead(row: LeadRow): Lead {
         unreadWhatsApp: Number(row.unreadWhatsApp ?? 0),
         lastWhatsAppMessage: row.lastWhatsAppMessage ?? null,
         whatsappDeliveryFailed: row.whatsappDeliveryFailed ?? false,
+        tripStage: row.tripStage ?? null,
+        proposalRevision: row.proposalRevision ?? null,
+        acceptedRevision: row.acceptedRevision ?? null,
+        pendingSalesTasks: Number(row.pendingSalesTasks ?? 0),
+        pendingOperationalTasks: Number(row.pendingOperationalTasks ?? 0),
     };
 }
 
@@ -78,23 +83,27 @@ export function useLeads() {
     }, []);
     return {
         leads,
-        createLead: async (draft: LeadDraft) => {
+        createLead: async (draft: LeadDraft, includeFinance = true) => {
+            const payload: Partial<LeadDraft> = { ...draft };
+            if (!includeFinance) delete payload.estimatedValue;
             const created = await request<LeadRow>("/api/leads", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(draft),
+                body: JSON.stringify(payload),
             });
             dispatch({ type: "create", payload: normalizeLead(created) });
         },
-        updateLead: async (id: string, draft: LeadDraft) => {
+        updateLead: async (id: string, draft: LeadDraft, includeFinance = true) => {
             const current = leads.find((lead) => lead.id === id);
             if (!current) throw new Error("Lead no longer exists");
             const { status: _status, ...editable } = draft;
             void _status;
+            const payload: Partial<LeadDraft> = { ...editable };
+            if (!includeFinance) delete payload.estimatedValue;
             const response = await fetch(`/api/leads/${id}`, {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ ...editable, expectedVersion: current.version }),
+                body: JSON.stringify({ ...payload, expectedVersion: current.version }),
             });
             if (!response.ok) {
                 const data = await response.json().catch(() => null);

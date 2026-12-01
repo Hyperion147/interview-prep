@@ -55,6 +55,7 @@ export const travelerGroups = pgTable(
             .$type<{ name?: string; phone?: string; relationship?: string }>()
             .default({})
             .notNull(),
+        version: integer("version").default(1).notNull(),
         createdAt: timestamp("created_at", { withTimezone: true })
             .defaultNow()
             .notNull(),
@@ -98,6 +99,7 @@ export const travelers = pgTable(
             .default({})
             .notNull(),
         isPrimary: boolean("is_primary").default(false).notNull(),
+        version: integer("version").default(1).notNull(),
         createdAt: timestamp("created_at", { withTimezone: true })
             .defaultNow()
             .notNull(),

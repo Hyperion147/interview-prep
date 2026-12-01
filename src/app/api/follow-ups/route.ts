@@ -7,6 +7,7 @@ import { PERMISSIONS } from "@/lib/auth/permissions";
 import { createFollowUpSchema } from "@/lib/validation/follow-ups";
 import { parseJson } from "@/lib/validation/http";
 import { scheduleFollowUp } from "@/lib/domain/follow-ups";
+import { domainErrorResponse } from "@/lib/domain/errors";
 
 export async function GET() {
     const authorization = await authorizeStaff(PERMISSIONS.followUpsManage);
@@ -25,6 +26,7 @@ export async function GET() {
                 status: followUps.status,
                 channel: followUps.channel,
                 priority: followUps.priority,
+                category: followUps.category,
                 notes: followUps.notes,
                 outcome: followUps.outcome,
                 completedAt: followUps.completedAt,
@@ -57,7 +59,10 @@ export async function POST(request: Request) {
         );
         return Response.json(created, { status: 201 });
     } catch (error) {
-        console.error("POST follow-up failed", error);
-        return Response.json({ error: "Unable to create follow-up" }, { status: 500 });
+        try { return domainErrorResponse(error); }
+        catch {
+            console.error("POST follow-up failed", error);
+            return Response.json({ error: "Unable to create follow-up", code: "INTERNAL_ERROR" }, { status: 500 });
+        }
     }
 }

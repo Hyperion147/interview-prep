@@ -15,8 +15,9 @@
     "auth:bootstrap-admin": "tsx scripts/bootstrap-admin.ts",
     "whatsapp:test-webhook": "tsx scripts/test-whatsapp-webhook.ts",
     "db:seed:travelers": "tsx scripts/seed-traveler-workflow.ts",
-    "test": "tsx --test tests/**/*.test.ts",
+    "test": "tsx --test tests/*.test.ts",
     "test:integration": "tsx scripts/db/run-integration-tests.ts",
+    "test:routes": "tsx scripts/db/run-route-tests.ts",
     "db:test:setup": "tsx scripts/db/test-database.ts"
   },
   "dependencies": {

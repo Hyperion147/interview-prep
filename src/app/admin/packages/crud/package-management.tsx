@@ -16,13 +16,11 @@ import {
     Pencil,
     Plus,
     Search,
-    Trash2,
     X,
 } from "lucide-react";
 import {
     normalizePackage,
     packageCategories,
-    packageStatuses,
     type PackageCategory,
     type PackageDraft,
     type TravelPackage,
@@ -45,8 +43,27 @@ const blank: PackageDraft = {
     durationDays: 1,
     durationNights: 0,
     price: 0,
-    status: "draft",
 };
+
+function editablePackage(item: TravelPackage): PackageDraft {
+    return {
+        name: item.name,
+        category: item.category,
+        country: item.country,
+        state: item.state,
+        city: item.city,
+        description: item.description,
+        region: item.region,
+        locationLabel: item.locationLabel,
+        imageUrl: item.imageUrl,
+        hotel: item.hotel,
+        rating: item.rating,
+        features: item.features,
+        durationDays: item.durationDays,
+        durationNights: item.durationNights,
+        price: item.price,
+    };
+}
 const input =
     "h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15";
 function Field({
@@ -75,7 +92,9 @@ function PackageForm({
     onClose: () => void;
     onSaved: (value: TravelPackage) => void;
 }) {
-    const [draft, setDraft] = useState<PackageDraft>(item ?? blank);
+    const [draft, setDraft] = useState<PackageDraft>(
+        item ? editablePackage(item) : blank,
+    );
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
     const set = <K extends keyof PackageDraft>(
@@ -92,7 +111,9 @@ function PackageForm({
                 {
                     method: item ? "PATCH" : "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(draft),
+                    body: JSON.stringify(
+                        item ? { ...draft, expectedVersion: item.version } : draft,
+                    ),
                 },
             );
             const data = await response.json();
@@ -138,19 +159,6 @@ function PackageForm({
                             }));
                         }}
                         options={packageCategories.map((value) => ({
-                            value,
-                            label: value,
-                        }))}
-                    />
-                </Field>
-                <Field label="Status">
-                    <SelectField
-                        className="h-10 capitalize"
-                        value={draft.status}
-                        onValueChange={(value) =>
-                            set("status", value as PackageDraft["status"])
-                        }
-                        options={packageStatuses.map((value) => ({
                             value,
                             label: value,
                         }))}
@@ -430,14 +438,34 @@ export function PackageManagement() {
                 </div>
             </main>
         );
-    async function remove(item: TravelPackage) {
-        if (!window.confirm(`Delete “${item.name}”?`)) return;
-        const response = await fetch(`/api/packages/${item.id}`, {
-            method: "DELETE",
+    async function runLifecycle(
+        item: TravelPackage,
+        command: "publish" | "unpublish" | "retire" | "restore",
+    ) {
+        const reason =
+            command === "retire" || command === "restore"
+                ? window.prompt(
+                      command === "retire"
+                          ? `Why is “${item.name}” being retired?`
+                          : `Why is “${item.name}” being restored?`,
+                  )
+                : null;
+        if ((command === "retire" || command === "restore") && !reason?.trim())
+            return;
+        const response = await fetch(`/api/packages/${item.id}/commands`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                command,
+                expectedVersion: item.version,
+                ...(reason ? { reason: reason.trim() } : {}),
+            }),
         });
         const data = await response.json();
-        if (response.ok) setItems((old) => old.filter((x) => x.id !== item.id));
-        else setError(data.error ?? "Unable to delete package");
+        if (response.ok) {
+            const updated = normalizePackage(data);
+            setItems((old) => old.map((value) => value.id === updated.id ? updated : value));
+        } else setError(data.error ?? "Unable to change package lifecycle");
     }
 
     return (
@@ -616,22 +644,36 @@ export function PackageManagement() {
                                         </p>
                                     </div>
                                     <div className="flex gap-1">
-                                        <Button
+                                        {item.status !== "retired" && <Button
                                             title="Edit"
                                             onClick={() => setEditing(item)}
                                             className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600"
                                         >
                                             <Pencil className="size-4" />
-                                        </Button>
-                                        <Button
-                                            title="Delete"
-                                            onClick={() => remove(item)}
-                                            className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                                        >
-                                            <Trash2 className="size-4" />
-                                        </Button>
+                                        </Button>}
+                                        {(item.status === "draft" || item.status === "inactive") && <Button
+                                            onClick={() => runLifecycle(item, "publish")}
+                                            className="rounded-lg px-2 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
+                                        >Publish</Button>}
+                                        {item.status === "active" && <Button
+                                            onClick={() => runLifecycle(item, "unpublish")}
+                                            className="rounded-lg px-2 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-50"
+                                        >Unpublish</Button>}
+                                        {item.status !== "retired" && <Button
+                                            onClick={() => runLifecycle(item, "retire")}
+                                            className="rounded-lg px-2 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                                        >Retire</Button>}
+                                        {item.status === "retired" && <Button
+                                            onClick={() => runLifecycle(item, "restore")}
+                                            className="rounded-lg px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                                        >Restore</Button>}
                                     </div>
                                 </div>
+                                {item.retirementReason && (
+                                    <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                                        Retired: {item.retirementReason}
+                                    </p>
+                                )}
                             </div>
                         </article>
                     ))}

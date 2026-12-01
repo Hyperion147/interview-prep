@@ -22,6 +22,7 @@ export async function GET() {
         customerEmail: travelerGroups.customerEmail,
         status: travelerGroups.status,
         leadId: travelerGroups.leadId,
+        version: travelerGroups.version,
         destination: leads.destination,
         memberCount: sql<number>`(select count(*)::int from travelers where group_id=${travelerGroups.id})`,
     };
@@ -29,6 +30,10 @@ export async function GET() {
         ? db.select({
               ...baseSelection,
               missingDocuments: sql<number>`(select count(*)::int from traveler_documents d join travelers t on t.id=d.traveler_id where t.group_id=${travelerGroups.id} and d.status in ('requested','rejected','expired'))`,
+              awaitingReview: sql<number>`(select count(*)::int from traveler_documents d join travelers t on t.id=d.traveler_id where t.group_id=${travelerGroups.id} and d.status in ('uploaded','under_review'))`,
+              rejectedDocuments: sql<number>`(select count(*)::int from traveler_documents d join travelers t on t.id=d.traveler_id where t.group_id=${travelerGroups.id} and d.status='rejected')`,
+              expiredDocuments: sql<number>`(select count(*)::int from traveler_documents d join travelers t on t.id=d.traveler_id where t.group_id=${travelerGroups.id} and d.status='expired')`,
+              completeProfiles: sql<number>`(select count(*)::int from travelers t where t.group_id=${travelerGroups.id} and t.full_name <> '' and t.date_of_birth is not null and t.nationality is not null and t.passport_last4 is not null and t.passport_country is not null and t.passport_expiry is not null)`,
           })
         : db.select(baseSelection);
     const rows = await query

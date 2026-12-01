@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { leads } from "@/db/schema/leads";
 import { canAccess } from "@/lib/auth/authorization";
@@ -17,8 +17,26 @@ export async function GET(
     const parsedParams = parseValue(await params, routeIdSchema);
     if (!parsedParams.ok) return parsedParams.response;
     const { id } = parsedParams.data;
+    const canReadFinance = await canAccess("finance:read");
     const [lead] = await db
-        .select()
+        .select({
+            id: leads.id,
+            version: leads.version,
+            fullName: leads.fullName,
+            email: leads.email,
+            phone: leads.phone,
+            destination: leads.destination,
+            status: leads.status,
+            source: leads.source,
+            travelers: leads.travelers,
+            estimatedValue: canReadFinance
+                ? leads.estimatedValue
+                : sql<string | null>`null`,
+            notes: leads.notes,
+            nextFollowUpAt: leads.nextFollowUpAt,
+            createdAt: leads.createdAt,
+            updatedAt: leads.updatedAt,
+        })
         .from(leads)
         .where(eq(leads.id, id))
         .limit(1);
@@ -39,6 +57,9 @@ export async function PATCH(
     const parsed = await parseJson(request, updateLeadSchema);
     if (!parsed.ok) return parsed.response;
     const body = parsed.data;
+    const canReadFinance = await canAccess("finance:read");
+    if (body.estimatedValue !== undefined && !canReadFinance)
+        return Response.json({ error: "Financial permission required" }, { status: 403 });
     try {
         const { expectedVersion, ...editable } = body;
         const values: Partial<typeof leads.$inferInsert> = {};
@@ -52,7 +73,10 @@ export async function PATCH(
         if (editable.notes !== undefined) values.notes = editable.notes;
         if (editable.nextFollowUpAt !== undefined)
             values.nextFollowUpAt = editable.nextFollowUpAt ? new Date(editable.nextFollowUpAt) : null;
-        return Response.json(await editLead(id, expectedVersion, values));
+        const updated = await editLead(id, expectedVersion, values);
+        return Response.json(
+            canReadFinance ? updated : { ...updated, estimatedValue: null },
+        );
     } catch (error) {
         try { return domainErrorResponse(error); }
         catch (unexpected) {

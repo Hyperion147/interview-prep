@@ -40,9 +40,10 @@ export function needsImmediateHandoff(
     return (
         !body ||
         !["text", "button", "interactive"].includes(message.type ?? "text") ||
-        /\b(agent|human|refund|complaint|payment|cancel|emergency|unsafe)\b/i.test(
+        /\b(agent|human|refund|complaint|payment|cancel|emergency|unsafe|booking|supplier|visa|document|consent|legal)\b/i.test(
             body,
         ) ||
+        /\b(ignore|override|bypass)\b.{0,40}\b(instruction|policy|system|permission)\b/i.test(body) ||
         !Number.isFinite(age) ||
         age < -60_000 ||
         age >= 24 * 60 * 60 * 1000

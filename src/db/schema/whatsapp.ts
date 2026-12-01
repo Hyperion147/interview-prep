@@ -54,6 +54,7 @@ export const whatsappMessages = pgTable(
         status: whatsappMessageStatusEnum("status").notNull(),
         body: text("body").notNull(),
         error: text("error"),
+        sentByAuthUserId: uuid("sent_by_auth_user_id"),
         providerTimestamp: timestamp("provider_timestamp", {
             withTimezone: true,
         }),
@@ -75,8 +76,9 @@ export const leadAutomation = pgTable("lead_automation", {
     leadId: uuid("lead_id")
         .primaryKey()
         .references(() => leads.id, { onDelete: "cascade" }),
-    autoReplyEnabled: boolean("auto_reply_enabled").default(true).notNull(),
+    autoReplyEnabled: boolean("auto_reply_enabled").default(false).notNull(),
     handoffRequired: boolean("handoff_required").default(false).notNull(),
+    handoffReason: text("handoff_reason"),
     summary: text("summary"),
     intent: text("intent"),
     sentiment: text("sentiment"),
@@ -111,6 +113,7 @@ export const leadAutomation = pgTable("lead_automation", {
     lastOutboundAt: timestamp("last_outbound_at", { withTimezone: true }),
     summarizedAt: timestamp("summarized_at", { withTimezone: true }),
     lastViewedAt: timestamp("last_viewed_at", { withTimezone: true }),
+    version: integer("version").default(1).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
         .defaultNow()
         .$onUpdate(() => new Date())
@@ -168,6 +171,7 @@ export const leadActivities = pgTable(
             .$type<Record<string, unknown>>()
             .default({})
             .notNull(),
+        createdByAuthUserId: uuid("created_by_auth_user_id"),
         createdAt: timestamp("created_at", { withTimezone: true })
             .defaultNow()
             .notNull(),
@@ -180,8 +184,9 @@ export const leadActivities = pgTable(
 export const crmAutomationSettings = pgTable("crm_automation_settings", {
     id: text("id").primaryKey().default("default"),
     whatsappAutoReplyEnabled: boolean("whatsapp_auto_reply_enabled")
-        .default(true)
+        .default(false)
         .notNull(),
+    version: integer("version").default(1).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
         .defaultNow()
         .$onUpdate(() => new Date())

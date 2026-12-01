@@ -48,10 +48,18 @@ export const createTravelerSchema = z.object({
 export const updateTravelerGroupSchema = z.object({
     name: requiredString("Group name", 180).optional(),
     customerEmail: emailSchema.optional(),
-    status: z.enum(["prospect", "active", "completed", "cancelled"]).optional(),
-    assignedAgentId: uuidSchema.nullable().optional(),
     emergencyContact: emergencyContactSchema.optional(),
-}).strict().refine((value) => Object.keys(value).length > 0, "At least one group field is required");
+    expectedVersion: z.number().int().safe().positive(),
+}).strict().refine((value) => Object.keys(value).some((key) => key !== "expectedVersion"), "At least one group field is required");
+export const travelerGroupCommandSchema = z.discriminatedUnion("command", [
+    z.object({ command: z.literal("activate"), expectedVersion: z.number().int().safe().positive() }).strict(),
+    z.object({ command: z.literal("complete"), expectedVersion: z.number().int().safe().positive(), reason: requiredString("Completion reason", 1000) }).strict(),
+    z.object({ command: z.literal("archive"), expectedVersion: z.number().int().safe().positive(), reason: requiredString("Archive reason", 1000) }).strict(),
+    z.object({ command: z.literal("restore"), expectedVersion: z.number().int().safe().positive(), reason: requiredString("Restore reason", 1000) }).strict(),
+    z.object({ command: z.literal("assign_agent"), expectedVersion: z.number().int().safe().positive(), agentId: uuidSchema.nullable(), reason: requiredString("Assignment reason", 1000) }).strict(),
+]);
+export const updateTravelerSchema = z.object(travelerFields).partial().extend({ expectedVersion: z.number().int().safe().positive() }).strict()
+    .refine((value) => Object.keys(value).some((key) => key !== "expectedVersion"), "At least one traveler field is required");
 export const createDocumentSchema = z.object({
     travelerId: uuidSchema,
     type: requiredString("Document type", 100),

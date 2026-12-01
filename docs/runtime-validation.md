@@ -32,12 +32,16 @@ Update schemas preserve omission separately from `null`, `""`, `0` and `false`; 
 
 Lead and follow-up transitions now use explicit commands, expected versions and transactional audit history. Known follow-up work:
 
-- Convert visa publication, document review, agent lifecycle and traveler-group lifecycle changes into explicit commands.
+- Continue replacing remaining non-domain settings with explicit, versioned commands; agent, traveler-group, traveler, conversation, visa and document lifecycle inputs are now strict command schemas.
 - Add optimistic version checks to the remaining concurrency-sensitive aggregates.
-- Run the database-backed transaction suite once an isolated `TEST_DATABASE_URL` is available.
+- Keep the database-backed transaction and authenticated route suites green against an explicitly isolated `TEST_DATABASE_URL`.
 - Replace mutable payment-stage handling with the approved finance workflow rather than treating request validation as payment verification.
 - Add a typed startup environment schema after deployment-variable ownership and optional integration modes are finalized.
+
+Trip commands are strict discriminated inputs. Proposal creation requires the expected lead version; revision and booking require the trip version; customer acceptance requires both the trip version and proposal revision. A structurally valid stale acceptance returns `409 STALE_VERSION`. Task creation accepts only `sales` or `operations`; `unclassified` is migration-only and cannot be selected by application clients.
 
 ## AI safety boundary
 
 Gemini JSON is parsed as `unknown` and must satisfy the complete lead-insight schema before any insight, activity, task or lead update is persisted. Invalid JSON, unknown enum values, unexpected properties, excessive strings, unsafe traveler counts and invalid budgets fail safely. AI remains advisory; the existing automated lead-stage behavior is a documented governance risk pending the audited-transition task.
+
+Authenticated route tests prove that forged task categories, generation keys, ownership emails, parent identifiers and stale aggregate versions do not bypass these schemas or domain commands. See `docs/authenticated-route-testing.md` for the boundary matrix and remaining browser/auth limitations.

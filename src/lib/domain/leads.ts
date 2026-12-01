@@ -49,7 +49,7 @@ export async function executeLeadCommand(id: string, input: LeadCommand, context
         if (!updated) throw new DomainCommandError("This lead changed. Reload and try again.", "STALE_VERSION", 409);
 
         if (nextStatus === "lost") {
-            const pending = await tx.select().from(followUps).where(and(eq(followUps.leadId, id), inArray(followUps.status, ["scheduled", "missed"]))).for("update");
+            const pending = await tx.select().from(followUps).where(and(eq(followUps.leadId, id), eq(followUps.category, "sales"), inArray(followUps.status, ["scheduled", "missed"]))).for("update");
             for (const task of pending) {
                 const [cancelled] = await tx.update(followUps).set({ status: "cancelled", outcome: `Lead lost: ${reason}`, completedAt: null, version: sql`${followUps.version} + 1`, updatedAt: now })
                     .where(and(eq(followUps.id, task.id), eq(followUps.version, task.version))).returning();

@@ -38,6 +38,11 @@ export type Lead = {
     unreadWhatsApp: number;
     lastWhatsAppMessage: string | null;
     whatsappDeliveryFailed: boolean;
+    tripStage: "proposed" | "accepted" | "booked" | "paid" | null;
+    proposalRevision: number | null;
+    acceptedRevision: number | null;
+    pendingSalesTasks: number;
+    pendingOperationalTasks: number;
 };
 
 export type LeadDraft = Omit<
@@ -51,4 +56,9 @@ export type LeadDraft = Omit<
     | "unreadWhatsApp"
     | "lastWhatsAppMessage"
     | "whatsappDeliveryFailed"
+    | "tripStage"
+    | "proposalRevision"
+    | "acceptedRevision"
+    | "pendingSalesTasks"
+    | "pendingOperationalTasks"
 >;

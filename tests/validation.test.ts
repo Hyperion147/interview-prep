@@ -3,7 +3,7 @@ import test from "node:test";
 import { createAgentSchema, updateAgentSchema } from "../src/lib/validation/agents";
 import { parseLeadInsightText } from "../src/lib/validation/ai";
 import { createLeadSchema, enquirySchema, updateLeadSchema } from "../src/lib/validation/leads";
-import { createPackageSchema } from "../src/lib/validation/packages";
+import { createPackageSchema, packageCommandSchema, updatePackageSchema } from "../src/lib/validation/packages";
 import { createTravelerGroupSchema, preferencesSchema } from "../src/lib/validation/travelers";
 import { tripCommandSchema } from "../src/lib/validation/trips";
 import { whatsappWebhookSchema } from "../src/lib/validation/webhooks";
@@ -37,10 +37,22 @@ test("money rejects negative, NaN and infinity", () => {
         assert.equal(createPackageSchema.safeParse({ ...base, price }).success, false);
 });
 
+test("package lifecycle is excluded from ordinary writes and commands require versions", () => {
+    const base = { name: "City break", category: "international", country: "Japan", state: "Tokyo", city: "Tokyo", description: "A short trip", durationDays: 4, durationNights: 3, price: 10 };
+    assert.equal(createPackageSchema.safeParse({ ...base, status: "active" }).success, false);
+    assert.equal(updatePackageSchema.safeParse({ expectedVersion: 1, status: "active" }).success, false);
+    assert.equal(updatePackageSchema.safeParse({ expectedVersion: 1, price: 20 }).success, true);
+    assert.equal(packageCommandSchema.safeParse({ command: "retire", expectedVersion: 1 }).success, false);
+    assert.equal(packageCommandSchema.safeParse({ command: "retire", expectedVersion: 1, reason: "Season ended" }).success, true);
+    assert.equal(packageCommandSchema.safeParse({ command: "publish", expectedVersion: 0 }).success, false);
+});
+
 test("trip commands enforce command-specific data and UUIDs", () => {
     assert.equal(tripCommandSchema.safeParse({ id: "bad", action: "book" }).success, false);
     assert.equal(tripCommandSchema.safeParse({ id: "123e4567-e89b-12d3-a456-426614174000", action: "propose", itinerary: "Plan", total: -1, dueAt: "2027-01-01T00:00:00Z" }).success, false);
     assert.equal(tripCommandSchema.safeParse({ id: "123e4567-e89b-12d3-a456-426614174000", action: "book", total: 50 }).success, false);
+    assert.equal(tripCommandSchema.safeParse({ id: "123e4567-e89b-12d3-a456-426614174000", action: "accept", expectedVersion: 2, proposalRevision: 3 }).success, true);
+    assert.equal(tripCommandSchema.safeParse({ id: "123e4567-e89b-12d3-a456-426614174000", action: "accept", expectedVersion: 2 }).success, false);
 });
 
 test("nested traveler objects reject arbitrary properties", () => {
@@ -59,7 +71,7 @@ test("update schemas preserve omitted, null, zero and false", () => {
     assert.equal("fullName" in lead, false);
     assert.equal(lead.notes, null);
     assert.equal(lead.estimatedValue, 0);
-    const agent = updateAgentSchema.parse({ phone: null });
+    const agent = updateAgentSchema.parse({ expectedVersion: 1, phone: null });
     assert.equal(agent.phone, null);
 });
 

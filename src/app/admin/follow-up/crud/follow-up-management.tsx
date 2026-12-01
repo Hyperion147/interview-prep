@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import {
     followUpChannels,
+    followUpCategories,
     followUpPriorities,
     followUpStatuses,
     type FollowUp,
@@ -37,6 +38,7 @@ const blank: FollowUpDraft = {
     status: "scheduled",
     channel: "call",
     priority: "medium",
+    category: "sales",
     notes: "",
     outcome: "",
     completedAt: null,
@@ -97,6 +99,7 @@ function FollowUpForm({
                   status: item.status,
                   channel: item.channel,
                   priority: item.priority,
+                  category: item.category,
                   notes: item.notes,
                   outcome: item.outcome,
                   completedAt: item.completedAt,
@@ -194,6 +197,14 @@ function FollowUpForm({
                         options={followUpPriorities.map(value=>({value,label:value}))}
                     />
                 </Field>
+                {!item && <Field label="Work type">
+                    <SelectField
+                        className="h-10 capitalize"
+                        value={draft.category}
+                        onValueChange={(value) => set("category", value as FollowUpDraft["category"])}
+                        options={followUpCategories.map(value=>({value,label:value}))}
+                    />
+                </Field>}
                 <div className="sm:col-span-2">
                     <Field label="Notes">
                         <Textarea
@@ -240,6 +251,7 @@ export function FollowUpManagement() {
     const [editing, setEditing] = useState<FollowUp | "new" | null>(null);
     const [search, setSearch] = useState("");
     const [status, setStatus] = useState("all");
+    const [category, setCategory] = useState("all");
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const load = useCallback(async () => {
@@ -282,6 +294,7 @@ export function FollowUpManagement() {
             items.filter(
                 (item) =>
                     (status === "all" || item.status === status) &&
+                    (category === "all" || item.category === category) &&
                     [
                         item.title,
                         item.leadName ?? "",
@@ -290,7 +303,7 @@ export function FollowUpManagement() {
                         value.toLowerCase().includes(search.toLowerCase()),
                     ),
             ),
-        [items, search, status],
+        [items, search, status, category],
     );
     async function runCommand(item: FollowUp, command: "complete" | "cancel" | "reopen" | "reschedule") {
         const promptText = command === "complete" ? "What was the outcome?" : command === "reschedule" ? "Why is this being rescheduled?" : command === "cancel" ? "Why is this follow-up being cancelled?" : "Why is this follow-up being reopened?";
@@ -402,6 +415,12 @@ export function FollowUpManagement() {
                             onValueChange={setStatus}
                             options={[{value:"all",label:"All statuses"},...followUpStatuses.map(value=>({value,label:value}))]}
                         />
+                        <SelectField
+                            className="h-10 min-w-40 capitalize"
+                            value={category}
+                            onValueChange={setCategory}
+                            options={[{value:"all",label:"All work types"},{value:"sales",label:"Sales"},{value:"operations",label:"Operations"},{value:"unclassified",label:"Legacy / unclassified"}]}
+                        />
                     </div>
                     <div className="divide-y">
                         {shown.map((item) => {
@@ -424,6 +443,7 @@ export function FollowUpManagement() {
                                             >
                                                 {item.status}
                                             </span>
+                                            <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold capitalize text-indigo-700">{item.category}</span>
                                             <span
                                                 className={`text-xs font-semibold capitalize ${item.priority === "high" ? "text-rose-600" : "text-slate-500"}`}
                                             >

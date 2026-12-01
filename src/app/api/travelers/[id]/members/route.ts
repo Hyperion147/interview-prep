@@ -21,12 +21,14 @@ export async function POST(
     if (!parsed.ok) return parsed.response;
     const body = parsed.data;
     const [group] = await db
-        .select({ id: travelerGroups.id })
+        .select({ id: travelerGroups.id, status: travelerGroups.status })
         .from(travelerGroups)
         .where(eq(travelerGroups.id, id))
         .limit(1);
     if (!group)
         return Response.json({ error: "Traveler group not found" }, { status: 404 });
+    if (["completed", "cancelled"].includes(group.status))
+        return Response.json({ error: "Travelers cannot be added to a completed or archived group" }, { status: 409 });
     if (
         (body.passportLast4 || body.passportCountry || body.passportExpiry) &&
         !(await canAccess(PERMISSIONS.documentsWrite))

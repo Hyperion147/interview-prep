@@ -5,10 +5,11 @@ import { LeadManager } from "./crud/lead-manager";
 
 export default async function LeadsPage() {
   if (!(await canAccess(PERMISSIONS.leadsRead))) redirect("/admin");
-  const [canWrite, canUseAi, canManageAutomation] = await Promise.all([
+  const [canWrite, canUseAi, canManageAutomation, canReadFinance] = await Promise.all([
     canAccess(PERMISSIONS.leadsWrite),
     canAccess(PERMISSIONS.aiGenerate),
     canAccess(PERMISSIONS.whatsappSettingsManage),
+    canAccess(PERMISSIONS.financeRead),
   ]);
-  return <LeadManager canWrite={canWrite} canUseAi={canUseAi} canManageAutomation={canManageAutomation} />;
+  return <LeadManager canWrite={canWrite} canUseAi={canUseAi} canManageAutomation={canManageAutomation} canReadFinance={canReadFinance} />;
 }

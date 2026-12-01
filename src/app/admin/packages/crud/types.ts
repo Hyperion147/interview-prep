@@ -1,5 +1,5 @@
 export const packageCategories = ["domestic", "international"] as const;
-export const packageStatuses = ["draft", "active", "inactive"] as const;
+export const packageStatuses = ["draft", "active", "inactive", "retired"] as const;
 export type PackageCategory = (typeof packageCategories)[number];
 export type PackageStatus = (typeof packageStatuses)[number];
 export type TravelPackage = {
@@ -20,12 +20,21 @@ export type TravelPackage = {
     durationNights: number;
     price: number;
     status: PackageStatus;
+    version: number;
+    retiredAt: string | null;
+    retirementReason: string | null;
     createdAt: string;
     updatedAt: string;
 };
 export type PackageDraft = Omit<
     TravelPackage,
-    "id" | "createdAt" | "updatedAt"
+    | "id"
+    | "status"
+    | "version"
+    | "retiredAt"
+    | "retirementReason"
+    | "createdAt"
+    | "updatedAt"
 >;
 export function normalizePackage(
     row: Omit<TravelPackage, "price" | "rating"> & {

@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { after } from "next/server";
 import { db } from "@/db";
 import { followUps } from "@/db/schema/follow-ups";
@@ -21,6 +21,8 @@ import {
     type IncomingWhatsAppMessage,
 } from "@/lib/whatsapp/webhook-logic";
 import { whatsappWebhookSchema } from "@/lib/validation/webhooks";
+import { recordInboundConversation } from "@/lib/domain/conversations";
+import { domainAuditEvents } from "@/db/schema/audit";
 
 type Status = {
     id?: string;
@@ -62,6 +64,8 @@ async function flagForHandoff(
 ) {
     const now = new Date();
     await db.transaction(async (tx) => {
+        const [lead] = await tx.select({ status: leads.status }).from(leads).where(eq(leads.id, leadId)).for("update");
+        const [before] = await tx.select().from(leadAutomation).where(eq(leadAutomation.leadId, leadId)).for("update");
         await tx
             .update(whatsappEvents)
             .set({ status: "needs_review" })
@@ -71,6 +75,7 @@ async function flagForHandoff(
             .values({
                 leadId,
                 handoffRequired: true,
+                handoffReason: title,
                 autoReplyEnabled: false,
                 lastInboundAt: now,
             })
@@ -78,8 +83,10 @@ async function flagForHandoff(
                 target: leadAutomation.leadId,
                 set: {
                     handoffRequired: true,
+                    handoffReason: title,
                     autoReplyEnabled: false,
                     lastInboundAt: now,
+                    version: sql`${leadAutomation.version} + 1`,
                     updatedAt: now,
                 },
             });
@@ -94,8 +101,8 @@ async function flagForHandoff(
                 ),
             )
             .limit(1);
-        if (!existingTask)
-            await tx
+        if (!existingTask && lead && !["lost", "won"].includes(lead.status)) {
+            const [task] = await tx
                 .insert(followUps)
                 .values({
                     leadId,
@@ -104,7 +111,10 @@ async function flagForHandoff(
                     priority: "high",
                     scheduledAt: now,
                     notes: body.slice(0, 1500),
-                });
+                }).returning();
+            await tx.insert(domainAuditEvents).values({ entityType: "follow_up", entityId: task.id, command: "schedule_for_handoff", previousState: {}, newState: { status: task.status, version: task.version }, actorRole: "system", reason: title });
+        }
+        await tx.insert(domainAuditEvents).values({ entityType: "conversation", entityId: leadId, command: "request_handoff", previousState: { handoffRequired: before?.handoffRequired ?? false, version: before?.version ?? 0 }, newState: { handoffRequired: true, version: (before?.version ?? 0) + 1 }, actorRole: "system", reason: title });
     });
 }
 
@@ -146,39 +156,8 @@ async function handleMessage(
     const receivedAt = Number.isFinite(Number(message.timestamp))
         ? new Date(Number(message.timestamp) * 1000)
         : new Date();
-    await db.transaction(async (tx) => {
-        await tx
-            .insert(whatsappMessages)
-            .values({
-                id: message.id,
-                leadId: lead.id,
-                direction: "inbound",
-                status: "received",
-                body:
-                    body ||
-                    `[Unsupported WhatsApp ${message.type ?? "message"}]`,
-                providerTimestamp: receivedAt,
-            })
-            .onConflictDoNothing();
-        await tx
-            .insert(leadAutomation)
-            .values({
-                leadId: lead.id,
-                lastInboundAt: receivedAt,
-                handoffRequired: handoff,
-                autoReplyEnabled: !handoff,
-            })
-            .onConflictDoUpdate({
-                target: leadAutomation.leadId,
-                set: {
-                    lastInboundAt: receivedAt,
-                    ...(handoff
-                        ? { handoffRequired: true, autoReplyEnabled: false }
-                        : {}),
-                    updatedAt: new Date(),
-                },
-            });
-    });
+    const recorded = await recordInboundConversation({ id: message.id, leadId: lead.id, body: body || `[Unsupported WhatsApp ${message.type ?? "message"}]`, receivedAt, handoff, handoffReason: handoff ? "Message content requires human review" : undefined });
+    if (recorded.duplicate) return;
     if (handoff) return;
 
     const [globalSettings] = await db
@@ -186,7 +165,7 @@ async function handleMessage(
         .from(crmAutomationSettings)
         .where(eq(crmAutomationSettings.id, "default"))
         .limit(1);
-    if (globalSettings && !globalSettings.whatsappAutoReplyEnabled) {
+    if (!globalSettings?.whatsappAutoReplyEnabled) {
         await flagForHandoff(
             lead.id,
             message.id,
@@ -237,7 +216,7 @@ async function handleMessage(
                     id: providerId,
                     leadId: lead.id,
                     direction: "outbound",
-                    status: "sent",
+                    status: "queued",
                     body: automation.suggestedReply!,
                     providerTimestamp: now,
                 });

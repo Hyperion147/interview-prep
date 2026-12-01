@@ -11,6 +11,7 @@ import {
     hasStaffPermission,
 } from "./policy";
 import type { Permission } from "./permissions";
+import { getSyntheticAuthSession } from "./test-auth-context";
 
 export type StaffIdentity = {
     authUserId: string;
@@ -22,9 +23,10 @@ export type StaffIdentity = {
 export async function getStaffIdentity(
     knownAuthUserId?: string,
 ): Promise<StaffIdentity | null> {
-    if (!hasSupabaseAuthConfig()) return null;
-    let authUserId = knownAuthUserId;
-    if (!authUserId) {
+    const synthetic = getSyntheticAuthSession();
+    if (synthetic === undefined && !hasSupabaseAuthConfig()) return null;
+    let authUserId = knownAuthUserId ?? synthetic?.authUserId;
+    if (!authUserId && synthetic === undefined) {
         await connection();
         const supabase = await createClient();
         const { data } = await supabase.auth.getClaims();
@@ -59,7 +61,7 @@ export async function getStaffIdentity(
 }
 
 export async function requireAdmin() {
-    const authConfigured = hasSupabaseAuthConfig();
+    const authConfigured = getSyntheticAuthSession() !== undefined || hasSupabaseAuthConfig();
     if (!authConfigured) return null;
     const identity = await getStaffIdentity();
     if (!hasAdministrativeAccess({ authConfigured, identity })) return null;
@@ -79,7 +81,7 @@ export type StaffAuthorizationResult =
 export async function authorizeStaff(
     permission: Permission,
 ): Promise<StaffAuthorizationResult> {
-    const authConfigured = hasSupabaseAuthConfig();
+    const authConfigured = getSyntheticAuthSession() !== undefined || hasSupabaseAuthConfig();
     if (!authConfigured) return { allowed: false, reason: "not_configured" };
     const identity = await getStaffIdentity();
     if (!identity) return { allowed: false, reason: "not_staff" };
@@ -93,7 +95,7 @@ export async function canAccess(permission: Permission) {
 }
 
 export async function canAccessAny(permissions: readonly Permission[]) {
-    const authConfigured = hasSupabaseAuthConfig();
+    const authConfigured = getSyntheticAuthSession() !== undefined || hasSupabaseAuthConfig();
     if (!authConfigured) return false;
     const identity = await getStaffIdentity();
     return hasAnyStaffPermission({ authConfigured, identity }, permissions);

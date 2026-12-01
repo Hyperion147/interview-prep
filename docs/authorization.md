@@ -25,6 +25,8 @@ The registry is `src/lib/auth/permissions.ts`. Existing stored permissions remai
 
 Compatibility does **not** grant global WhatsApp settings, agent management, or financial payment commands. New agent permission writes are restricted to the registry. `agents:manage` remains admin-only in the current UI/API.
 
+Agent status and permission mutations are explicit admin commands. Staff cannot modify their own agent privileges. Conversation and traveler-group assignment validates that the target agent is active and possesses the corresponding write permission. These checks do not yet provide organization or assigned-record isolation; TD-P0-01 remains open.
+
 ## Boundary inventory
 
 | Boundary | Resource/operation | Enforcement | Remaining limitation |
@@ -41,10 +43,11 @@ Compatibility does **not** grant global WhatsApp settings, agent management, or 
 | Related visas | visa rows nested in traveler response | queried only with `visas:manage` | email relation is temporary |
 | Trips | read/propose/book | `trips:read/write` | one trip per lead remains |
 | Financial dashboard values | pipeline monetary fields | `finance:read` | lead API field-level projection remains future hardening |
-| Legacy payment command | mark paid | `finance:record-payment` | still not financial evidence; finance safety task must disable/replace it |
+| Legacy payment command | mark paid | always denied | no payment evidence model exists; finance must replace it |
 | Agent administration | create/update/delete/grants | active admin only | no delegated admin role |
 | Customer portal | own trips/travelers/visas/documents | verified session email normalized server-side | mutable email is not stable identity |
 | Proposal acceptance | own proposal | verified session email equals stored trip email | stable customer ID is pending |
+| Proposal revision / booking | exact proposal version / accepted current revision | `trips:write` plus transactional domain rules | no supplier or finance evidence model |
 | WhatsApp webhook | inbound provider event | Meta HMAC and provider identifiers, not browser auth | durable worker/tenant scope pending |
 | Public package API/chatbot | public read/service | intentionally public, with chatbot quota | abuse controls remain limited |
 
@@ -73,3 +76,7 @@ Email ownership is temporary. Email can change, two accounts may be merged, and 
 - audit events containing actor, scope, command, and before/after references
 
 TD-P0-01 remains open until organization and record-level isolation are implemented and tested.
+
+## Authenticated route verification
+
+The disposable route-handler test architecture, identity fixtures, authorization matrix, IDOR cases and reproducible commands are documented in [authenticated-route-testing.md](./authenticated-route-testing.md). It uses test-only synthetic claims, not Supabase-issued sessions. The route suite verifies real authorization, database and domain boundaries and is intentionally separate from the PostgreSQL domain-command suite.

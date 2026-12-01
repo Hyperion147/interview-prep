@@ -106,10 +106,43 @@ pnpm test
 pnpm build
 ```
 
+## Disposable PostgreSQL integration tests
+
+Integration tests never fall back to `DATABASE_URL`. `TEST_DATABASE_URL` must identify a distinct local database whose name contains `test`; remote hosts and equality with the application URL are rejected. With Podman or Docker Compose:
+
+```bash
+podman compose -f compose.test-db.yml up -d
+TEST_DATABASE_URL=postgresql://traveldesk_test:traveldesk_test@127.0.0.1:55432/traveldesk_test pnpm db:test:setup
+TEST_DATABASE_URL=postgresql://traveldesk_test:traveldesk_test@127.0.0.1:55432/traveldesk_test pnpm test:integration
+podman compose -f compose.test-db.yml down
+```
+
+The setup deliberately drops and recreates only `public` and Drizzle's journal schema after validating the URL. The integration runner resets the disposable database, applies all committed migrations, and runs serial PostgreSQL-backed tests with the test URL injected only into that child process.
+
 `db:check-drift` validates manifest metadata and checksums, checks Drizzle migration consistency, generates from the current schema, and fails when committed migration artifacts change.
 
 ## Migration 0001: command integrity foundation
 
 `0001_slow_sabra.sql` adds `version` columns to existing leads and follow-ups with a non-null default of `1`, so existing rows require no destructive backfill. It also creates the initially empty `domain_audit_events` table and indexes. The application must deploy only after this migration because command routes select and advance these versions.
 
-The migration was generated, checksummed and drift-verified locally, but was not executed against the configured database. Clean-install and upgrade execution still require disposable PostgreSQL URLs. Roll forward is preferred; if rollback is unavoidable, export audit history before removing the table or version columns.
+The migration was generated, checksummed, drift-verified, and installed from scratch in disposable PostgreSQL. It has not been applied to the configured application or production database. Roll forward is preferred; if rollback is unavoidable, export audit history before removing the table or version columns.
+
+## Migrations 0002 and 0003: visa/document integrity
+
+`0002_overjoyed_the_liberteens.sql` adds operational visa states, independent customer visibility, aggregate versions, and reviewer metadata. Existing rows receive version `1`; legacy `published` rows are backfilled visible, while legacy status values remain for compatibility. `0003_hard_doorman.sql` adds `under_review` to traveler document metadata. PostgreSQL enum additions should be rolled forward rather than removed in place. Deploy migrations before the command routes/UI, and retain a backup plus legacy-status reconciliation report.
+
+## Migration 0004: workforce, traveler and conversation integrity
+
+`0004_colorful_sinister_six.sql` adds non-null version columns with default `1` to agents, traveler groups, travelers and conversations. It also adds nullable handoff reasons and outbound sender attribution. No historical actor or handoff reason is inferred. Deploy this migration before the Task 6C command routes. Roll forward is preferred; export audit and assignment data before any exceptional rollback.
+
+## Migration 0005: proposal and operational-task integrity
+
+`0005_wild_meteorite.sql` adds proposal/aggregate versions and nullable acceptance evidence to `trip_workflow`, plus task category and unique generation identity to `follow_ups`. Existing tasks become `unclassified`; the migration does not infer purpose from titles. Existing `accepted`, `booked`, or legacy `paid` stages reliably backfill only `accepted_revision = proposal_revision`; historical actor and timestamp remain unknown.
+
+Deploy migration 0005 before the Task 6D routes/UI. Fresh installation and disposable PostgreSQL integration installation apply all migrations in order. Roll forward is preferred because the new enum and acceptance/task evidence may be used immediately; before exceptional rollback, export acceptance evidence, categories, generation keys and audit events.
+
+## Migrations 0006 and 0007: foundation closure
+
+`0006_thankful_martin_li.sql` adds package retirement, package optimistic versions, retirement metadata, internal-note author attribution and disabled defaults for newly created global/per-conversation automation records. It preserves existing rows and does not invent historical retirement reasons or note authors. Existing automation choices are not rewritten.
+
+`0007_dark_swordsman.sql` adds version `1` to the global messaging-policy aggregate so future changes can reject stale clients and write reliable audit history. Deploy both migrations before the package-command, audited-note and messaging-policy routes. Roll forward is preferred because the package enum value cannot be removed safely after use.

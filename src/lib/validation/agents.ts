@@ -25,6 +25,12 @@ export const createAgentSchema = z.object({
 export const updateAgentSchema = z.object({
     fullName: requiredString("Name", 160).optional(),
     phone: optionalPhoneSchema,
-    status: z.enum(["invited", "active", "suspended"]).optional(),
-    permissions: permissionsSchema.optional(),
-}).strict().refine((value) => Object.keys(value).length > 0, "At least one agent field is required");
+    expectedVersion: z.number().int().safe().positive(),
+}).strict().refine((value) => Object.keys(value).some((key) => key !== "expectedVersion"), "At least one agent field is required");
+
+export const agentCommandSchema = z.discriminatedUnion("command", [
+    z.object({ command: z.literal("activate"), expectedVersion: z.number().int().safe().positive() }).strict(),
+    z.object({ command: z.literal("suspend"), expectedVersion: z.number().int().safe().positive(), reason: requiredString("Suspension reason", 1000), replacementAgentId: z.string().uuid().nullable().optional() }).strict(),
+    z.object({ command: z.literal("reactivate"), expectedVersion: z.number().int().safe().positive(), reason: requiredString("Reactivation reason", 1000) }).strict(),
+    z.object({ command: z.literal("update_permissions"), expectedVersion: z.number().int().safe().positive(), permissions: permissionsSchema, reason: requiredString("Permission change reason", 1000) }).strict(),
+]);

@@ -2,6 +2,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { leads } from "@/db/schema/leads";
 import { leadAutomation } from "@/db/schema/whatsapp";
+import { tripWorkflow } from "@/db/schema/trip-workflow";
 import { canAccess } from "@/lib/auth/authorization";
 import { parseJson } from "@/lib/validation/http";
 import { createLeadSchema } from "@/lib/validation/leads";
@@ -9,6 +10,7 @@ import { createLeadSchema } from "@/lib/validation/leads";
 export async function GET() {
     if (!(await canAccess("leads:read")))
         return Response.json({ error: "Forbidden" }, { status: 403 });
+    const canReadFinance = await canAccess("finance:read");
     const rows = await db
         .select({
             id: leads.id,
@@ -20,7 +22,9 @@ export async function GET() {
             status: leads.status,
             source: leads.source,
             travelers: leads.travelers,
-            estimatedValue: leads.estimatedValue,
+            estimatedValue: canReadFinance
+                ? leads.estimatedValue
+                : sql<string | null>`null`,
             notes: leads.notes,
             nextFollowUpAt: leads.nextFollowUpAt,
             createdAt: leads.createdAt,
@@ -42,9 +46,15 @@ export async function GET() {
             select 1 from whatsapp_messages wm
             where wm.lead_id = ${leads.id} and wm.status = 'failed'
         )`,
+            tripStage: tripWorkflow.stage,
+            proposalRevision: tripWorkflow.proposalRevision,
+            acceptedRevision: tripWorkflow.acceptedRevision,
+            pendingSalesTasks: sql<number>`(select count(*)::int from follow_ups f where f.lead_id = ${leads.id} and f.category = 'sales' and f.status in ('scheduled', 'missed'))`,
+            pendingOperationalTasks: sql<number>`(select count(*)::int from follow_ups f where f.lead_id = ${leads.id} and f.category = 'operations' and f.status in ('scheduled', 'missed'))`,
         })
         .from(leads)
         .leftJoin(leadAutomation, eq(leadAutomation.leadId, leads.id))
+        .leftJoin(tripWorkflow, eq(tripWorkflow.leadId, leads.id))
         .orderBy(desc(leads.createdAt));
     return Response.json(rows);
 }
@@ -55,6 +65,9 @@ export async function POST(request: Request) {
     const parsed = await parseJson(request, createLeadSchema);
     if (!parsed.ok) return parsed.response;
     const body = parsed.data;
+    const canReadFinance = await canAccess("finance:read");
+    if (body.estimatedValue !== 0 && !canReadFinance)
+        return Response.json({ error: "Financial permission required" }, { status: 403 });
     try {
         const [created] = await db
             .insert(leads)
@@ -71,7 +84,10 @@ export async function POST(request: Request) {
                 nextFollowUpAt: body.nextFollowUpAt ? new Date(body.nextFollowUpAt) : null,
             })
             .returning();
-        return Response.json(created, { status: 201 });
+        return Response.json(
+            canReadFinance ? created : { ...created, estimatedValue: null },
+            { status: 201 },
+        );
     } catch (error) {
         console.error("Failed to create lead:", error);
         return Response.json(

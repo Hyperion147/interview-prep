@@ -51,8 +51,12 @@ async function CustomerTrips() {
                             timeZone: "Asia/Kolkata",
                         })}
                     </p>
+                    <p className="text-sm text-muted-foreground">
+                        Proposal revision {trip.proposalRevision}
+                        {trip.acceptedRevision ? ` · accepted revision ${trip.acceptedRevision}` : ""}
+                    </p>
                     {trip.stage === "proposed" && (
-                        <TripActions id={trip.leadId} action="accept" />
+                        <TripActions id={trip.leadId} action="accept" version={trip.version} proposalRevision={trip.proposalRevision} />
                     )}
                 </CardContent>
             </Card>

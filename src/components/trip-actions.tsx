@@ -8,18 +8,18 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
-type Action = "propose" | "accept" | "book" | "pay";
+type Action = "propose" | "revise" | "accept" | "book";
 const labels = {
     propose: "Publish proposal",
+    revise: "Publish revision",
     accept: "Accept proposal",
     book: "Confirm booking",
-    pay: "Record full payment",
 };
 const success = {
     propose: "Proposal published",
+    revise: "Proposal revised",
     accept: "Proposal accepted",
     book: "Booking confirmed",
-    pay: "Payment recorded",
 };
 
 export function CopyTripsLink() {
@@ -45,7 +45,13 @@ export function CopyTripsLink() {
     );
 }
 
-export function TripActions({ id, action }: { id: string; action: Action }) {
+export function TripActions({ id, action, version, proposalRevision, initial }: {
+    id: string;
+    action: Action;
+    version: number;
+    proposalRevision?: number;
+    initial?: { itinerary: string; total: number; dueAt: string };
+}) {
     const router = useRouter();
     const [busy, setBusy] = useState(false);
     async function submit(event: FormEvent<HTMLFormElement>) {
@@ -61,6 +67,8 @@ export function TripActions({ id, action }: { id: string; action: Action }) {
                 body: JSON.stringify({
                     id,
                     action,
+                    ...(action === "propose" ? { expectedLeadVersion: version } : { expectedVersion: version }),
+                    ...(proposalRevision ? { proposalRevision } : {}),
                     itinerary: form.get("itinerary"),
                     total: form.get("total"),
                     dueAt:
@@ -86,11 +94,11 @@ export function TripActions({ id, action }: { id: string; action: Action }) {
     }
     return (
         <form onSubmit={submit} className="grid gap-3">
-            {action === "propose" && (
+            {(action === "propose" || action === "revise") && (
                 <>
                     <Label className="grid gap-2">
                         Itinerary and terms
-                        <Textarea name="itinerary" required maxLength={6000} />
+                        <Textarea name="itinerary" required maxLength={6000} defaultValue={initial?.itinerary} />
                     </Label>
                     <div className="grid gap-3 sm:grid-cols-2">
                         <Label className="grid gap-2">
@@ -101,11 +109,12 @@ export function TripActions({ id, action }: { id: string; action: Action }) {
                                 min={1}
                                 max={1000000000}
                                 required
+                                defaultValue={initial?.total}
                             />
                         </Label>
                         <Label className="grid gap-2">
-                            Payment due (India time)
-                            <Input name="dueAt" type="date" required />
+                            Proposal target date (India time)
+                            <Input name="dueAt" type="date" required defaultValue={initial?.dueAt} />
                         </Label>
                     </div>
                 </>

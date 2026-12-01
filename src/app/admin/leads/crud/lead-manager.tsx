@@ -86,10 +86,12 @@ const inputClass =
 
 function LeadForm({
     initial,
+    canReadFinance,
     onCancel,
     onSave,
 }: {
     initial: LeadDraft;
+    canReadFinance: boolean;
     onCancel: () => void;
     onSave: (lead: LeadDraft) => void | Promise<void>;
 }) {
@@ -177,7 +179,7 @@ function LeadForm({
                         value={draft.travelers}
                     />
                 </Field>
-                <Field label="Estimated value (₹)">
+                {canReadFinance && <Field label="Estimated value (₹)">
                     <Input
                         className={inputClass}
                         min="0"
@@ -187,7 +189,7 @@ function LeadForm({
                         type="number"
                         value={draft.estimatedValue}
                     />
-                </Field>
+                </Field>}
                 <Field label="Next follow-up">
                     <Input
                         className={inputClass}
@@ -274,7 +276,7 @@ function Dialog({
     );
 }
 
-export function LeadManager({ canWrite, canUseAi, canManageAutomation }: { canWrite: boolean; canUseAi: boolean; canManageAutomation: boolean }) {
+export function LeadManager({ canWrite, canUseAi, canManageAutomation, canReadFinance }: { canWrite: boolean; canUseAi: boolean; canManageAutomation: boolean; canReadFinance: boolean }) {
     const { leads, createLead, updateLead, commandLead } = useLeads();
     async function runLeadCommand(lead: Lead, command: "mark_contacted" | "qualify" | "close_lost" | "reopen") {
         const requiresReason = command === "close_lost" || command === "reopen";
@@ -288,14 +290,17 @@ export function LeadManager({ canWrite, canUseAi, canManageAutomation }: { canWr
     const [editing, setEditing] = useState<Lead | "new" | null>(null);
     const [automating, setAutomating] = useState<Lead | null>(null);
     const [reviewOnly, setReviewOnly] = useState(false);
-    const [globalAutomation, setGlobalAutomation] = useState(true);
+    const [globalAutomation, setGlobalAutomation] = useState(false);
+    const [globalAutomationVersion, setGlobalAutomationVersion] = useState(1);
     useEffect(() => {
         if (!canManageAutomation) return;
         fetch("/api/whatsapp/settings")
             .then((response) => (response.ok ? response.json() : null))
             .then((settings) => {
-                if (settings)
+                if (settings) {
                     setGlobalAutomation(settings.whatsappAutoReplyEnabled);
+                    setGlobalAutomationVersion(settings.version);
+                }
             });
     }, [canManageAutomation]);
     const filtered = useMemo(
@@ -315,7 +320,9 @@ export function LeadManager({ canWrite, canUseAi, canManageAutomation }: { canWr
             ),
         [leads, reviewOnly, search, status],
     );
-    const pipelineValue = leads.reduce(
+    const pipelineValue = leads.filter(
+        (lead) => lead.status !== "won" && lead.status !== "lost",
+    ).reduce(
         (sum, lead) => sum + lead.estimatedValue,
         0,
     );
@@ -352,10 +359,22 @@ export function LeadManager({ canWrite, canUseAi, canManageAutomation }: { canWr
                                         headers: {
                                             "Content-Type": "application/json",
                                         },
-                                        body: JSON.stringify({ enabled }),
+                                        body: JSON.stringify({
+                                            enabled,
+                                            expectedVersion: globalAutomationVersion,
+                                            reason: enabled
+                                                ? "Staff enabled global automatic replies"
+                                                : "Staff paused global automatic replies",
+                                        }),
                                     },
                                 );
-                                if (response.ok) setGlobalAutomation(enabled);
+                                if (response.ok) {
+                                    const settings = await response.json();
+                                    setGlobalAutomation(settings.whatsappAutoReplyEnabled);
+                                    setGlobalAutomationVersion(settings.version);
+                                } else {
+                                    toast.error("Messaging policy changed. Reload and try again.");
+                                }
                             }}
                         >
                             {globalAutomation ? (
@@ -395,12 +414,12 @@ export function LeadManager({ canWrite, canUseAi, canManageAutomation }: { canWr
                             }
                         </p>
                     </div>
-                    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                        <p className="text-sm text-slate-500">Pipeline value</p>
+                    {canReadFinance && <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        <p className="text-sm text-slate-500">Estimated open pipeline</p>
                         <p className="mt-2 text-3xl font-bold">
                             ₹{pipelineValue.toLocaleString("en-IN")}
                         </p>
-                    </div>
+                    </div>}
                 </section>
 
                 <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -452,9 +471,9 @@ export function LeadManager({ canWrite, canUseAi, canManageAutomation }: { canWr
                                     <TableHead className="px-5 py-3 font-semibold">
                                         Status
                                     </TableHead>
-                                    <TableHead className="px-5 py-3 font-semibold">
-                                        Value
-                                    </TableHead>
+                                    {canReadFinance && <TableHead className="px-5 py-3 font-semibold">
+                                        Estimated value
+                                    </TableHead>}
                                     <TableHead className="px-5 py-3 font-semibold">
                                         Follow-up
                                     </TableHead>
@@ -543,14 +562,24 @@ export function LeadManager({ canWrite, canUseAi, canManageAutomation }: { canWr
                                                         Delivery failed
                                                     </span>
                                                 )}
+                                                {lead.tripStage && (
+                                                    <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold capitalize text-indigo-700">
+                                                        {lead.tripStage} · proposal v{lead.proposalRevision}
+                                                    </span>
+                                                )}
+                                                {lead.pendingOperationalTasks > 0 && (
+                                                    <span className="rounded bg-cyan-50 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-700">
+                                                        {lead.pendingOperationalTasks} ops task{lead.pendingOperationalTasks === 1 ? "" : "s"}
+                                                    </span>
+                                                )}
                                             </div>
                                         </TableCell>
-                                        <TableCell className="px-5 py-4 font-semibold">
+                                        {canReadFinance && <TableCell className="px-5 py-4 font-semibold">
                                             ₹
                                             {lead.estimatedValue.toLocaleString(
                                                 "en-IN",
                                             )}
-                                        </TableCell>
+                                        </TableCell>}
                                         <TableCell className="px-5 py-4 text-slate-600">
                                             {lead.nextFollowUpAt
                                                 ? new Intl.DateTimeFormat(
@@ -632,11 +661,12 @@ export function LeadManager({ canWrite, canUseAi, canManageAutomation }: { canWr
                     title={editing === "new" ? "Create lead" : "Edit lead"}
                 >
                     <LeadForm
+                        canReadFinance={canReadFinance}
                         initial={editing === "new" ? emptyDraft : editing}
                         onCancel={() => setEditing(null)}
                         onSave={async (draft) => {
-                            if (editing === "new") await createLead(draft);
-                            else await updateLead(editing.id, draft);
+                            if (editing === "new") await createLead(draft, canReadFinance);
+                            else await updateLead(editing.id, draft, canReadFinance);
                             setEditing(null);
                         }}
                     />

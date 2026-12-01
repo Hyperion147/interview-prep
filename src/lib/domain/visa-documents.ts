@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { domainAuditEvents } from "@/db/schema/audit";
 import { travelerDocuments, visaChecklistItems } from "@/db/schema/travelers";
@@ -33,7 +33,10 @@ export async function getVisaChecklistWorkspace(applicationId: string) {
     const [application] = await db.select().from(visaApplications).where(eq(visaApplications.id, applicationId)).limit(1);
     if (!application) throw new DomainCommandError("Visa application not found", "NOT_FOUND", 404);
     const items = await db.select().from(visaChecklistItems).where(eq(visaChecklistItems.visaApplicationId, applicationId)).orderBy(asc(visaChecklistItems.createdAt));
-    return { items, readiness: calculateVisaReadiness(items), applicationVersion: application.version };
+    const activity = await db.select({ id: domainAuditEvents.id, command: domainAuditEvents.command, reason: domainAuditEvents.reason, createdAt: domainAuditEvents.createdAt })
+        .from(domainAuditEvents).where(and(eq(domainAuditEvents.entityType, "visa_application"), eq(domainAuditEvents.entityId, applicationId)))
+        .orderBy(desc(domainAuditEvents.createdAt)).limit(8);
+    return { items, readiness: calculateVisaReadiness(items), applicationVersion: application.version, activity };
 }
 
 export async function addVisaChecklistItem(applicationId: string, input: { label: string; required: boolean; dueAt?: string | null }, context: CommandContext) {
@@ -70,7 +73,7 @@ export async function executeChecklistCommand(applicationId: string, input: Chec
         const reviewed = input.command === "approve" || input.command === "reject";
         const [item] = await tx.update(visaChecklistItems).set({
             status: nextStatus,
-            rejectionReason: input.command === "reject" ? input.reason : input.command === "record_received" ? null : current.rejectionReason,
+            rejectionReason: input.command === "reject" || input.command === "request_replacement" ? input.reason : input.command === "record_received" ? null : current.rejectionReason,
             reviewedAt: reviewed ? now : null,
             reviewedByAuthUserId: reviewed ? context.actor.authUserId : null,
             version: sql`${visaChecklistItems.version} + 1`, updatedAt: now,
@@ -99,7 +102,7 @@ export async function executeTravelerDocumentCommand(documentId: string, input: 
         const now = new Date();
         const [document] = await tx.update(travelerDocuments).set({
             status: nextStatus,
-            rejectionReason: input.command === "reject" ? input.reason : input.command === "record_received" ? null : current.rejectionReason,
+            rejectionReason: ["reject", "request_replacement", "expire"].includes(input.command) ? input.reason : input.command === "record_received" ? null : current.rejectionReason,
             reviewedAt: reviewed ? now : null,
             reviewedByAuthUserId: reviewed ? context.actor.authUserId : null,
             version: sql`${travelerDocuments.version} + 1`, updatedAt: now,

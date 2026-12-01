@@ -28,6 +28,11 @@ type GroupRow = {
     destination: string | null;
     memberCount: number;
     missingDocuments?: number;
+    awaitingReview?: number;
+    rejectedDocuments?: number;
+    expiredDocuments?: number;
+    completeProfiles?: number;
+    version: number;
 };
 type Traveler = {
     id: string;
@@ -47,8 +52,9 @@ type Document = {
     travelerId: string;
     label: string;
     type: string;
-    status: "requested" | "uploaded" | "approved" | "rejected" | "expired";
+    status: "requested" | "uploaded" | "under_review" | "approved" | "rejected" | "expired";
     rejectionReason: string | null;
+    version: number;
 };
 type Detail = {
     group: GroupRow & {
@@ -146,11 +152,12 @@ export function TravelersWorkspace({ canWrite, canReadDocuments, canWriteDocumen
         [groups, query],
     );
     async function changeGroupStatus(status: GroupRow["status"]) {
-        if (!selected) return;
-        await adminRequest(`/api/travelers/${selected}`, {
-            method: "PATCH",
+        if (!selected || !detail) return;
+        const command = status === "active" ? "activate" : status === "completed" ? "complete" : status === "cancelled" ? "archive" : "restore";
+        await adminRequest(`/api/travelers/${selected}/commands`, {
+            method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ status }),
+            body: JSON.stringify({ command, expectedVersion: detail.group.version, ...(command === "activate" ? {} : { reason: `Staff requested ${command}` }) }),
         });
         await Promise.all([loadGroups(), loadDetail(selected)]);
     }
@@ -158,15 +165,14 @@ export function TravelersWorkspace({ canWrite, canReadDocuments, canWriteDocumen
         document: Document,
         status: Document["status"],
     ) {
+        const command = status === "uploaded" ? "record_received" : status === "under_review" ? "begin_review" : status === "approved" ? "approve" : status === "rejected" ? "reject" : status === "expired" ? "expire" : "request_replacement";
         await adminRequest(`/api/travelers/documents/${document.id}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-                status,
-                rejectionReason:
-                    status === "rejected"
-                        ? "Please upload a clear, uncropped copy."
-                        : null,
+                command,
+                expectedVersion: document.version,
+                ...(["reject", "request_replacement", "expire"].includes(command) ? { reason: "Please upload a clear, current document." } : {}),
             }),
         });
         if (selected) await Promise.all([loadGroups(), loadDetail(selected)]);
@@ -235,6 +241,7 @@ export function TravelersWorkspace({ canWrite, canReadDocuments, canWriteDocumen
                                             <FileText className="size-3.5" />
                                             {group.missingDocuments} pending
                                         </span>
+                                        {canReadDocuments && <span>{group.completeProfiles}/{group.memberCount} profiles ready</span>}
                                     </div>
                                 </button>
                             ))
@@ -404,6 +411,7 @@ export function TravelersWorkspace({ canWrite, canReadDocuments, canWriteDocumen
                                                                     options={[
                                                                         "requested",
                                                                         "uploaded",
+                                                                        "under_review",
                                                                         "approved",
                                                                         "rejected",
                                                                         "expired",

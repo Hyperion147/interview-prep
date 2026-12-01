@@ -9,11 +9,13 @@ import {
     leadAutomation,
     whatsappMessages,
 } from "@/db/schema/whatsapp";
-import { canAccess } from "@/lib/auth/authorization";
+import { authorizeStaff, canAccess } from "@/lib/auth/authorization";
 import { PERMISSIONS } from "@/lib/auth/permissions";
-import { inboxUpdateSchema } from "@/lib/validation/communications";
+import { conversationCommandSchema } from "@/lib/validation/communications";
 import { routeIdSchema } from "@/lib/validation/common";
 import { parseJson, parseValue } from "@/lib/validation/http";
+import { executeConversationCommand } from "@/lib/domain/conversations";
+import { domainErrorResponse } from "@/lib/domain/errors";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -32,32 +34,72 @@ export async function GET(_request: Request, context: Context) {
         tasks,
         agentRows,
     ] = await Promise.all([
-        db.select().from(leads).where(eq(leads.id, id)).limit(1),
+        db.select({
+            id: leads.id,
+            fullName: leads.fullName,
+            phone: leads.phone,
+            destination: leads.destination,
+            status: leads.status,
+            travelers: leads.travelers,
+        }).from(leads).where(eq(leads.id, id)).limit(1),
         db
-            .select()
+            .select({
+                assignedAgentId: leadAutomation.assignedAgentId,
+                leadScore: leadAutomation.leadScore,
+                summary: leadAutomation.summary,
+                version: leadAutomation.version,
+            })
             .from(leadAutomation)
             .where(eq(leadAutomation.leadId, id))
             .limit(1),
         db
-            .select()
+            .select({
+                id: whatsappMessages.id,
+                direction: whatsappMessages.direction,
+                body: whatsappMessages.body,
+                status: whatsappMessages.status,
+                error: whatsappMessages.error,
+                createdAt: whatsappMessages.createdAt,
+            })
             .from(whatsappMessages)
             .where(eq(whatsappMessages.leadId, id))
             .orderBy(asc(whatsappMessages.createdAt))
             .limit(200),
         db
-            .select()
+            .select({
+                id: leadAiInsightHistory.id,
+                summary: leadAiInsightHistory.summary,
+                suggestedReply: leadAiInsightHistory.suggestedReply,
+                editedReply: leadAiInsightHistory.editedReply,
+                leadScore: leadAiInsightHistory.leadScore,
+                scoreReasons: leadAiInsightHistory.scoreReasons,
+                promptVersion: leadAiInsightHistory.promptVersion,
+                model: leadAiInsightHistory.model,
+                acceptedAt: leadAiInsightHistory.acceptedAt,
+                createdAt: leadAiInsightHistory.createdAt,
+            })
             .from(leadAiInsightHistory)
             .where(eq(leadAiInsightHistory.leadId, id))
             .orderBy(desc(leadAiInsightHistory.createdAt))
             .limit(20),
         db
-            .select()
+            .select({
+                id: leadActivities.id,
+                kind: leadActivities.kind,
+                body: leadActivities.body,
+                createdAt: leadActivities.createdAt,
+            })
             .from(leadActivities)
             .where(eq(leadActivities.leadId, id))
             .orderBy(desc(leadActivities.createdAt))
             .limit(50),
         db
-            .select()
+            .select({
+                id: followUps.id,
+                title: followUps.title,
+                status: followUps.status,
+                scheduledAt: followUps.scheduledAt,
+            })
             .from(followUps)
             .where(eq(followUps.leadId, id))
             .orderBy(desc(followUps.createdAt))
@@ -81,43 +123,14 @@ export async function GET(_request: Request, context: Context) {
 }
 
 export async function PATCH(request: Request, context: Context) {
-    if (!(await canAccess(PERMISSIONS.conversationsWrite)))
+    const authorization = await authorizeStaff(PERMISSIONS.conversationsWrite);
+    if (!authorization.allowed)
         return Response.json({ error: "Forbidden" }, { status: 403 });
     const parsedParams = parseValue(await context.params, routeIdSchema);
     if (!parsedParams.ok) return parsedParams.response;
     const { id } = parsedParams.data;
-    const parsed = await parseJson(request, inboxUpdateSchema);
+    const parsed = await parseJson(request, conversationCommandSchema);
     if (!parsed.ok) return parsed.response;
-    const body = parsed.data;
-    const values = {
-        ...(body.inboxStatus !== undefined
-            ? { inboxStatus: body.inboxStatus }
-            : {}),
-        ...(typeof body.important === "boolean"
-            ? { important: body.important }
-            : {}),
-        ...(typeof body.assignedAgentId === "string" ||
-        body.assignedAgentId === null
-            ? { assignedAgentId: body.assignedAgentId as string | null }
-            : {}),
-        ...(body.markViewed === true ? { lastViewedAt: new Date() } : {}),
-        updatedAt: new Date(),
-    };
-    const [saved] = await db
-        .insert(leadAutomation)
-        .values({ leadId: id, ...values })
-        .onConflictDoUpdate({ target: leadAutomation.leadId, set: values })
-        .returning();
-    if ("assignedAgentId" in values)
-        await db
-            .insert(leadActivities)
-            .values({
-                leadId: id,
-                kind: "assignment",
-                body: values.assignedAgentId
-                    ? "Conversation assigned"
-                    : "Conversation unassigned",
-                metadata: { assignedAgentId: values.assignedAgentId },
-            });
-    return Response.json(saved);
+    try { return Response.json(await executeConversationCommand(id, parsed.data, { actor: authorization.identity, correlationId: request.headers.get("x-request-id")?.slice(0, 120) })); }
+    catch (error) { try { return domainErrorResponse(error); } catch { return Response.json({ error: "Unable to change conversation" }, { status: 500 }); } }
 }

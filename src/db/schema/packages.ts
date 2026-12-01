@@ -19,6 +19,7 @@ export const packageStatusEnum = pgEnum("package_status", [
     "draft",
     "active",
     "inactive",
+    "retired",
 ]);
 
 export const travelPackages = pgTable(
@@ -51,6 +52,9 @@ export const travelPackages = pgTable(
         durationNights: integer("duration_nights").notNull(),
         price: numeric("price", { precision: 12, scale: 2 }).notNull(),
         status: packageStatusEnum("status").default("draft").notNull(),
+        version: integer("version").default(1).notNull(),
+        retiredAt: timestamp("retired_at", { withTimezone: true }),
+        retirementReason: text("retirement_reason"),
         createdAt: timestamp("created_at", { withTimezone: true })
             .defaultNow()
             .notNull(),

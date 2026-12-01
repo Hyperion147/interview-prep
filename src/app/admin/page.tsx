@@ -23,6 +23,7 @@ import { travelPackages } from "@/db/schema/packages";
 import { visaApplications } from "@/db/schema/visas";
 import { getStaffIdentity } from "@/lib/auth/authorization";
 import { dashboardResourceAccess } from "@/lib/auth/policy";
+import { summarizeLeadPipeline, summarizeOutstandingTasks } from "@/lib/dashboard-metrics";
 
 const leadStatusOrder = [
     "new",
@@ -61,7 +62,17 @@ const leadBars: Record<LeadStatus, string> = {
     lost: "bg-rose-500",
 };
 
-const visaStatusOrder = ["draft", "processed", "published"] as const;
+const visaStatusOrder = [
+    "draft",
+    "document_collection",
+    "internal_review",
+    "ready_for_submission",
+    "submitted",
+    "awaiting_decision",
+    "approved",
+    "rejected",
+    "completed",
+] as const;
 
 const currency = new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -185,6 +196,7 @@ export default async function AdminDashboard() {
                 status: followUps.status,
                 channel: followUps.channel,
                 priority: followUps.priority,
+                category: followUps.category,
                 leadName: leads.fullName,
             })
             .from(followUps)
@@ -193,20 +205,9 @@ export default async function AdminDashboard() {
     ]);
 
     const now = new Date();
-    const startOfToday = new Date(now);
-    startOfToday.setHours(0, 0, 0, 0);
-    const endOfToday = new Date(startOfToday);
-    endOfToday.setDate(endOfToday.getDate() + 1);
-    const weekAhead = new Date(startOfToday);
-    weekAhead.setDate(weekAhead.getDate() + 7);
 
-    const pipelineValue = leadRows.reduce(
-        (sum, lead) => sum + Number(lead.estimatedValue ?? 0),
-        0,
-    );
-    const openLeads = leadRows.filter(
-        (lead) => lead.status !== "won" && lead.status !== "lost",
-    );
+    const { active: openLeads, estimatedOpenValue: pipelineValue } =
+        summarizeLeadPipeline(leadRows);
     const qualifiedLeads = leadRows.filter(
         (lead) => lead.status === "qualified",
     ).length;
@@ -225,10 +226,12 @@ export default async function AdminDashboard() {
         return {
             status,
             count: rows.length,
-            value: rows.reduce(
-                (sum, lead) => sum + Number(lead.estimatedValue ?? 0),
-                0,
-            ),
+            value: status === "won" || status === "lost"
+                ? 0
+                : rows.reduce(
+                      (sum, lead) => sum + Number(lead.estimatedValue ?? 0),
+                      0,
+                  ),
         };
     });
     const highestStatusValue = Math.max(
@@ -236,20 +239,11 @@ export default async function AdminDashboard() {
         1,
     );
 
-    const scheduledFollowUps = followUpRows.filter(
-        (followUp) => followUp.status === "scheduled",
-    );
-    const overdueFollowUps = scheduledFollowUps.filter(
-        (followUp) => followUp.scheduledAt < startOfToday,
-    );
-    const dueTodayFollowUps = scheduledFollowUps.filter(
-        (followUp) =>
-            followUp.scheduledAt >= startOfToday &&
-            followUp.scheduledAt < endOfToday,
-    );
-    const dueThisWeek = scheduledFollowUps.filter(
-        (followUp) => followUp.scheduledAt < weekAhead,
-    ).length;
+    const taskSummary = summarizeOutstandingTasks(followUpRows, now);
+    const scheduledFollowUps = taskSummary.scheduled;
+    const overdueFollowUps = taskSummary.overdue;
+    const dueTodayFollowUps = taskSummary.dueToday;
+    const dueThisWeek = taskSummary.upcomingSevenDays.length;
     const upcomingFollowUps = scheduledFollowUps.slice(0, 5);
 
     const visaBreakdown = visaStatusOrder.map((status) => ({
@@ -257,7 +251,7 @@ export default async function AdminDashboard() {
         count: visaRows.filter((visa) => visa.status === status).length,
     }));
     const activeVisas = visaRows.filter(
-        (visa) => visa.status === "processed" || visa.status === "published",
+        (visa) => !["rejected", "completed"].includes(visa.status),
     ).length;
     const verifiedDocuments = visaRows.filter(
         (visa) => visa.documentStatus === "verified",
@@ -278,9 +272,10 @@ export default async function AdminDashboard() {
     const internationalPackages = packageRows.filter(
         (item) => item.category === "international",
     ).length;
-    const averagePackagePrice = packageRows.length
-        ? packageRows.reduce((sum, item) => sum + Number(item.price), 0) /
-          packageRows.length
+    const publicPackages = packageRows.filter((item) => item.status === "active");
+    const averagePackagePrice = publicPackages.length
+        ? publicPackages.reduce((sum, item) => sum + Number(item.price), 0) /
+          publicPackages.length
         : 0;
 
     const recentLeads = leadRows.slice(0, 5);
@@ -310,7 +305,7 @@ export default async function AdminDashboard() {
                         accent="bg-blue-50 text-blue-600"
                         detail={`${openLeads.length} open leads · ${conversionRate}% conversion`}
                         icon={Wallet}
-                        label="Pipeline value"
+                        label="Estimated open pipeline"
                         value={currency.format(pipelineValue)}
                     />}
                     {canReadLeads && <StatCard
@@ -341,8 +336,8 @@ export default async function AdminDashboard() {
                         <SectionHeading
                             href="/admin/leads"
                             linkLabel="View leads"
-                            subtitle="Lead count and value at every stage of your pipeline"
-                            title="Pipeline by status"
+                            subtitle="Open-stage estimates; won and lost counts are shown without financial value"
+                            title="Opportunity overview"
                         />
                         <div className="mt-6 space-y-4">
                             {pipelineByStatus.map((item) => (
@@ -405,8 +400,9 @@ export default async function AdminDashboard() {
                                 </div>
                             )}
                             {upcomingFollowUps.map((followUp) => {
-                                const overdue =
-                                    followUp.scheduledAt < startOfToday;
+                                const overdue = taskSummary.overdue.some(
+                                    (item) => item.id === followUp.id,
+                                );
                                 return (
                                     <div
                                         className="flex gap-3 border-b border-slate-100 py-3 last:border-0 last:pb-0 first:pt-0"
@@ -428,7 +424,7 @@ export default async function AdminDashboard() {
                                             <p className="truncate text-xs text-slate-500">
                                                 {followUp.leadName ??
                                                     "No linked lead"}{" "}
-                                                · {followUp.channel}
+                                                · {followUp.channel} · {followUp.category}
                                             </p>
                                         </div>
                                         <div className="shrink-0 text-right">
@@ -480,7 +476,7 @@ export default async function AdminDashboard() {
                                             Status
                                         </TableHead>
                                         {canReadFinance && <TableHead className="px-5 py-3 font-semibold">
-                                            Value
+                                            Estimated value
                                         </TableHead>}
                                         <TableHead className="px-5 py-3 font-semibold">
                                             Added
@@ -578,7 +574,7 @@ export default async function AdminDashboard() {
                             </div>
                             <div className="mt-5 border-t border-slate-100 pt-4">
                                 <div className="flex items-center justify-between text-xs text-slate-500">
-                                    <span>Average progress</span>
+                                    <span>Document readiness</span>
                                     <span className="font-semibold text-slate-700">
                                         {averageVisaProgress}%
                                     </span>
@@ -604,7 +600,7 @@ export default async function AdminDashboard() {
                             <SectionHeading
                                 href="/admin/packages"
                                 linkLabel="View packages"
-                                subtitle={`${activePackages} active · avg ${currency.format(averagePackagePrice)}`}
+                                subtitle={`${activePackages} publicly active · avg listed price ${currency.format(averagePackagePrice)}`}
                                 title="Package catalogue"
                             />
                             <div className="mt-5 grid grid-cols-2 gap-3">
@@ -648,7 +644,7 @@ export default async function AdminDashboard() {
                                 Manage leads
                             </span>
                             <span className="text-xs text-slate-500">
-                                {leadRows.length} in pipeline
+                                {openLeads.length} active enquiries
                             </span>
                         </span>
                     </Link>}

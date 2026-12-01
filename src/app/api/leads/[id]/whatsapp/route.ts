@@ -1,8 +1,8 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { leads } from "@/db/schema/leads";
 import { leadAutomation, whatsappMessages } from "@/db/schema/whatsapp";
-import { canAccess } from "@/lib/auth/authorization";
+import { authorizeStaff, canAccess } from "@/lib/auth/authorization";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import {
     sendWhatsAppTemplate,
@@ -42,7 +42,8 @@ export async function GET(_request: Request, context: Context) {
 }
 
 export async function POST(request: Request, context: Context) {
-    if (!(await canAccess(PERMISSIONS.conversationsWrite)))
+    const authorization = await authorizeStaff(PERMISSIONS.conversationsWrite);
+    if (!authorization.allowed)
         return Response.json({ error: "Forbidden" }, { status: 403 });
     const parsedParams = parseValue(await context.params, routeIdSchema);
     if (!parsedParams.ok) return parsedParams.response;
@@ -79,25 +80,25 @@ export async function POST(request: Request, context: Context) {
                     id: providerId,
                     leadId: id,
                     direction: "outbound",
-                    status: "sent",
+                    status: "queued",
                     body: templateName
                         ? `[Template: ${templateName}]`
                         : message,
                     providerTimestamp: now,
+                    sentByAuthUserId: authorization.identity.authUserId,
                 })
                 .returning();
             await tx
                 .insert(leadAutomation)
                 .values({
                     leadId: id,
-                    handoffRequired: false,
                     lastOutboundAt: now,
                 })
                 .onConflictDoUpdate({
                     target: leadAutomation.leadId,
                     set: {
-                        handoffRequired: false,
                         lastOutboundAt: now,
+                        version: sql`${leadAutomation.version} + 1`,
                         updatedAt: now,
                     },
                 });
@@ -105,12 +106,19 @@ export async function POST(request: Request, context: Context) {
         });
         return Response.json(saved, { status: 201 });
     } catch (error) {
+        const failure = error instanceof Error ? error.message : "Unable to send WhatsApp message";
+        await db.insert(whatsappMessages).values({
+            id: `failed:${crypto.randomUUID()}`,
+            leadId: id,
+            direction: "outbound",
+            status: "failed",
+            body: templateName ? `[Template: ${templateName}]` : message,
+            error: failure.slice(0, 1000),
+            sentByAuthUserId: authorization.identity.authUserId,
+        });
         return Response.json(
             {
-                error:
-                    error instanceof Error
-                        ? error.message
-                        : "Unable to send WhatsApp message",
+                error: failure,
             },
             { status: 502 },
         );

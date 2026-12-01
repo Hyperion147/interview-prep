@@ -30,6 +30,8 @@ PATCH schemas preserve omitted values separately from explicit `null`, empty str
 
 `getStaffIdentity()` validates the Supabase user against `admins` and `agents`. API routes use `canAccess(permission)` or `requireAdmin()` rather than trusting a role sent by the browser.
 
+Agent lifecycle changes are admin-only commands. Suspended agents immediately fail identity resolution, cannot receive new assignments, and have supported active traveler-group/conversation ownership reassigned or returned to an unassigned queue. Historical records retain the original actor through audit history.
+
 Staff authorization is fail-closed. Missing Supabase configuration, missing or invalid claims, inactive staff records, and absent permissions all deny access. Local development has no implicit authentication bypass; configure Supabase to exercise protected CRM routes. Proxy and layout redirects improve navigation but are not substitutes for authorization in protected data loaders and route handlers.
 
 Resource permissions and the current boundary inventory are documented in [authorization.md](./authorization.md). Resource authorization is implemented now; organization and record ownership remain explicit future layers.
@@ -70,13 +72,15 @@ Sensitive requests, explicit requests for a human, stale messages, unsupported c
 
 `traveler_groups` represents a customer party and can link back to a lead and assigned agent. A group includes emergency-contact metadata and contains one or more `travelers`.
 
+Group lifecycle is versioned and command-driven. Readiness counts are derived from travelers and document metadata; group status is not a readiness percentage. Traveler writes always verify the group/traveler relationship.
+
 A traveler record stores only the passport suffix needed by the CRM UI, alongside passport country and expiry. Full document files should be kept in a private Supabase Storage bucket; `traveler_documents.storage_path` stores the private object path rather than a public URL.
 
 Document states are `requested`, `uploaded`, `approved`, `rejected`, and `expired`. Rejections retain a customer-visible reason.
 
 ## Visa workflow
 
-Visa applications contain high-level application state, document state, and calculated progress. `visa_checklist_items` provides the operational checklist for each application.
+Visa applications contain the authoritative operational application stage, an independent customer-visibility flag, and cached document-readiness projections. `visa_checklist_items` is the authoritative source for required-document review state. Application stage, readiness, and publication are deliberately separate.
 
 Checklist states are:
 
@@ -87,7 +91,7 @@ Checklist states are:
 - `rejected`
 - `not_required`
 
-Reviewing an item recalculates the parent application progress and document status. The customer portal exposes the same checklist as a read-only action list, while staff review it from the visa detail workspace.
+Explicit review commands recalculate the parent application progress and document status in the same transaction. The customer portal exposes only deliberately published applications and appropriate checklist action/rejection information, while staff review from the visa detail workspace. Email ownership remains a temporary limitation pending stable customer identity work.
 
 ## Customer portal
 
@@ -100,6 +104,14 @@ The portal joins records by the authenticated, confirmed customer email. It expo
 - Prioritized next actions
 
 The portal does not accept a customer ID from the browser. The server derives identity from the Supabase session.
+
+## Temporary trip workflow boundary
+
+`trip_workflow` remains a one-row-per-lead compatibility aggregate. It now records a proposal revision, optimistic aggregate version, accepted revision, acceptance time and accepting auth user. Proposal acceptance targets the exact displayed revision, so a stale browser cannot accept revised terms. Accepted terms are not editable; booking confirmation is a separate staff command.
+
+Sales state, proposal/acceptance state, internal booking state, operational tasks and financial evidence are distinct. A `booked` trip means TravelDesk created the internal operational obligation; it does not prove supplier inventory, payment, visa approval or departure readiness. Those unsupported facts are shown as unavailable rather than inferred.
+
+Booking generates deterministic operations tasks for traveller-detail review, travel-document/visa applicability review and supplier-arrangement review. They are review tasks because the compatibility model lacks reliable travel dates, supplier reservations and visa applicability. `leads.nextFollowUpAt` remains the sales projection; operational next work is derived from classified follow-ups.
 
 ## UI conventions
 

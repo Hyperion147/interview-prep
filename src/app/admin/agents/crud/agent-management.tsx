@@ -1,6 +1,5 @@
 "use client";
 import { Input } from "@/components/ui/input";
-import { SelectField } from "@/components/ui/select-field";
 
 import { adminRequest as fetch } from "@/lib/crm/admin-request";
 import { AGENT_PERMISSION_OPTIONS } from "@/lib/auth/permissions";
@@ -12,7 +11,6 @@ import {
     Pencil,
     Plus,
     ShieldCheck,
-    Trash2,
     UserCog,
     X,
 } from "lucide-react";
@@ -25,6 +23,10 @@ type Agent = {
     status: "invited" | "active" | "suspended";
     permissions: string[];
     createdAt: string;
+    version: number;
+    activeGroups: number;
+    openConversations: number;
+    handoffs: number;
 };
 const availablePermissions = AGENT_PERMISSION_OPTIONS;
 const input =
@@ -61,7 +63,7 @@ function AgentForm({
         event.preventDefault();
         setSaving(true);
         setError("");
-        const response = await fetch(
+        let response = await fetch(
             agent ? `/api/agents/${agent.id}` : "/api/agents",
             {
                 method: agent ? "PATCH" : "POST",
@@ -71,14 +73,17 @@ function AgentForm({
                         ? {
                               fullName: form.fullName,
                               phone: form.phone || null,
-                              status: form.status,
-                              permissions: form.permissions,
+                              expectedVersion: agent.version,
                           }
-                        : form,
+                        : { fullName: form.fullName, email: form.email, phone: form.phone, password: form.password, permissions: form.permissions },
                 ),
             },
         );
-        const data = await response.json();
+        let data = await response.json();
+        if (response.ok && agent && JSON.stringify(agent.permissions) !== JSON.stringify(form.permissions)) {
+            response = await fetch(`/api/agents/${agent.id}/commands`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ command: "update_permissions", expectedVersion: data.version, permissions: form.permissions, reason: "Administrator updated assigned capabilities" }) });
+            data = await response.json();
+        }
         if (response.ok) saved();
         else setError(data.error ?? "Unable to save agent");
         setSaving(false);
@@ -126,24 +131,7 @@ function AgentForm({
                         }
                     />
                 </label>
-                {agent ? (
-                    <label>
-                        <span className="mb-1.5 block text-sm font-medium">
-                            Status
-                        </span>
-                        <SelectField
-                            className="h-10 capitalize"
-                            value={form.status}
-                            onValueChange={(value) =>
-                                setForm({
-                                    ...form,
-                                    status: value as Agent["status"],
-                                })
-                            }
-                            options={["active","suspended","invited"].map(value=>({value,label:value}))}
-                        />
-                    </label>
-                ) : (
+                {!agent && (
                     <label>
                         <span className="mb-1.5 block text-sm font-medium">
                             Temporary password
@@ -226,15 +214,12 @@ export function AgentManagement() {
         }, 0);
         return () => window.clearTimeout(timer);
     }, []);
-    async function remove(agent: Agent) {
-        if (!confirm(`Delete ${agent.fullName}'s account and authorization?`))
-            return;
-        const response = await fetch(`/api/agents/${agent.id}`, {
-            method: "DELETE",
-        });
-        if (response.ok)
-            setAgents((old) => old.filter((item) => item.id !== agent.id));
-        else setError((await response.json()).error);
+    async function lifecycle(agent: Agent) {
+        const command = agent.status === "active" ? "suspend" : agent.status === "suspended" ? "reactivate" : "activate";
+        const reason = command === "activate" ? undefined : prompt(`Reason to ${command} ${agent.fullName}?`)?.trim();
+        if (command !== "activate" && !reason) return;
+        const response = await fetch(`/api/agents/${agent.id}/commands`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ command, expectedVersion: agent.version, ...(reason ? { reason } : {}) }) });
+        if (response.ok) await load(); else setError((await response.json()).error);
     }
     return (
         <main className="min-h-screen bg-slate-50">
@@ -305,6 +290,7 @@ export function AgentManagement() {
                                             </span>
                                         ))}
                                     </div>
+                                    <p className="mt-2 text-xs text-slate-500">{agent.activeGroups} active groups · {agent.openConversations} open conversations · {agent.handoffs} handoffs</p>
                                 </div>
                                 <div className="flex gap-1 self-end sm:self-auto">
                                     <Button
@@ -314,13 +300,7 @@ export function AgentManagement() {
                                     >
                                         <Pencil className="size-4" />
                                     </Button>
-                                    <Button
-                                        title="Delete agent"
-                                        onClick={() => remove(agent)}
-                                        className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                                    >
-                                        <Trash2 className="size-4" />
-                                    </Button>
+                                    <Button title={agent.status === "active" ? "Suspend agent" : "Activate agent"} onClick={() => lifecycle(agent)} variant="outline" size="sm">{agent.status === "active" ? "Suspend" : "Activate"}</Button>
                                 </div>
                             </article>
                         ))}

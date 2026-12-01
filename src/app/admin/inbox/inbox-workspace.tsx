@@ -36,6 +36,11 @@ type Conversation = {
     inboxStatus: "open" | "done";
     important: boolean;
     handoffRequired: boolean;
+    handoffReason: string | null;
+    version: number;
+    assignedToMe: boolean;
+    awaitingStaffResponse: boolean;
+    failedOutboundCount: number;
     leadScore: number;
     aiPriority: string | null;
     summary: string | null;
@@ -81,7 +86,7 @@ type Detail = {
     }>;
     agents: Array<{ id: string; fullName: string }>;
 };
-type View = "inbox" | "unread" | "important" | "review" | "done";
+type View = "inbox" | "mine" | "unassigned" | "unread" | "waiting" | "important" | "review" | "failed" | "done";
 
 export function InboxWorkspace() {
     const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -109,11 +114,12 @@ export function InboxWorkspace() {
             const suggestion =
                 data.history[0]?.editedReply ?? data.history[0]?.suggestedReply;
             if (suggestion) setDraft(suggestion);
+            const version = Number(data.automation?.version ?? 1);
             return fetch(`/api/inbox/${id}`, {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ markViewed: true }),
-            });
+                body: JSON.stringify({ command: "mark_read", expectedVersion: version }),
+            }).then(async (result) => { if (result.ok) { const automation = await result.json(); setDetail((current) => current ? { ...current, automation } : current); } });
         });
     }
     useEffect(() => {
@@ -128,6 +134,10 @@ export function InboxWorkspace() {
         () =>
             conversations.filter((item) => {
                 if (view === "unread" && item.unreadCount < 1) return false;
+                if (view === "mine" && !item.assignedToMe) return false;
+                if (view === "unassigned" && item.assignedAgentId) return false;
+                if (view === "waiting" && !item.awaitingStaffResponse) return false;
+                if (view === "failed" && item.failedOutboundCount < 1) return false;
                 if (view === "important" && !item.important) return false;
                 if (view === "review" && !item.handoffRequired) return false;
                 if (
@@ -144,12 +154,13 @@ export function InboxWorkspace() {
     );
     const active = conversations.find((item) => item.id === selected);
 
-    async function updateConversation(values: Record<string, unknown>) {
+    async function updateConversation(command: Record<string, unknown>) {
         if (!selected) return;
+        const expectedVersion = Number(detail?.automation?.version ?? active?.version ?? 1);
         const response = await fetch(`/api/inbox/${selected}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(values),
+            body: JSON.stringify({ ...command, expectedVersion }),
         });
         if (!response.ok) return toast.error("Could not update conversation");
         await loadInbox();
@@ -218,9 +229,13 @@ export function InboxWorkspace() {
 
     const views: Array<[View, string, typeof Inbox]> = [
         ["inbox", "Inbox", Inbox],
+        ["mine", "Assigned to me", UserRound],
+        ["unassigned", "Unassigned", CircleAlert],
         ["unread", "Unread", MessageCircle],
+        ["waiting", "Awaiting reply", Clock3],
         ["important", "Important", Star],
         ["review", "Needs review", CircleAlert],
+        ["failed", "Failed outbound", RefreshCw],
         ["done", "Done", Archive],
     ];
     const latestInsight = detail?.history[0];
@@ -344,6 +359,7 @@ export function InboxWorkspace() {
                                 <p className="text-xs text-slate-500">
                                     {active.phone} · {active.destination}
                                 </p>
+                                {active.handoffRequired && <p className="mt-1 text-xs font-medium text-rose-600">Human handoff: {active.handoffReason ?? "Staff review required"}</p>}
                             </div>
                             <Button
                                 size="icon-sm"
@@ -352,7 +368,7 @@ export function InboxWorkspace() {
                                 }
                                 onClick={() =>
                                     updateConversation({
-                                        important: !active.important,
+                                        command: "set_important", important: !active.important,
                                     })
                                 }
                             >
@@ -362,10 +378,8 @@ export function InboxWorkspace() {
                                 variant="outline"
                                 onClick={() =>
                                     updateConversation({
-                                        inboxStatus:
-                                            active.inboxStatus === "done"
-                                                ? "open"
-                                                : "done",
+                                        command: active.inboxStatus === "done" ? "reopen" : "resolve",
+                                        reason: active.inboxStatus === "done" ? "Customer conversation reopened by staff" : "Customer request handled",
                                     })
                                 }
                             >
@@ -488,6 +502,7 @@ export function InboxWorkspace() {
                                 )}
                             </p>
                         </div>
+                        {selected && <a className="block text-sm font-medium text-indigo-600 hover:underline" href={`/admin/leads?lead=${selected}`}>Open associated lead</a>}
                         {latestInsight && (
                             <div>
                                 <p className="text-sm font-semibold">
@@ -524,7 +539,9 @@ export function InboxWorkspace() {
                                 )}
                                 onValueChange={(value) =>
                                     updateConversation({
-                                        assignedAgentId: value || null,
+                                        command: value ? "assign" : "unassign",
+                                        ...(value ? { agentId: value } : {}),
+                                        reason: "Conversation ownership updated by staff",
                                     })
                                 }
                                 options={[

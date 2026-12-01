@@ -34,6 +34,7 @@ type Automation = {
     missingDetails: string[];
     suggestedReply: string | null;
     summarizedAt: string | null;
+    version: number;
 };
 type Workspace = {
     configured: boolean;
@@ -74,14 +75,6 @@ export function LeadAutomationPanel({
             active = false;
         };
     }, [lead.id]);
-    useEffect(() => {
-        fetch(`/api/leads/${lead.id}/automation`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ markViewed: true }),
-        }).catch(() => undefined);
-    }, [lead.id]);
-
     async function summarize() {
         setBusy(true);
         const notice = toast.loading("Gemini is summarizing this lead…");
@@ -113,11 +106,11 @@ export function LeadAutomationPanel({
 
     async function toggleAutoReply() {
         if (!workspace) return;
-        const next = !(workspace.automation?.autoReplyEnabled ?? true);
+        const next = !(workspace.automation?.autoReplyEnabled ?? false);
         const response = await fetch(`/api/leads/${lead.id}/automation`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ autoReplyEnabled: next }),
+            body: JSON.stringify({ autoReplyEnabled: next, expectedVersion: workspace.automation?.version ?? 1, reason: next ? "Staff resumed approved automation" : "Staff paused automation" }),
         });
         if (!response.ok) return toast.error("Could not update automation");
         const automation = await response.json();
@@ -277,7 +270,7 @@ export function LeadAutomationPanel({
                                     onClick={toggleAutoReply}
                                 >
                                     {(workspace.automation?.autoReplyEnabled ??
-                                    true)
+                                        false)
                                         ? "Pause"
                                         : "Enable"}
                                 </Button>

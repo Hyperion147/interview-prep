@@ -12,6 +12,8 @@ import { hasStaffPermission } from "@/lib/auth/policy";
 import { routeIdSchema } from "@/lib/validation/common";
 import { parseJson, parseValue } from "@/lib/validation/http";
 import { updateTravelerGroupSchema } from "@/lib/validation/travelers";
+import { editTravelerGroup } from "@/lib/domain/travelers";
+import { domainErrorResponse } from "@/lib/domain/errors";
 
 export async function GET(
     _request: Request,
@@ -39,6 +41,7 @@ export async function GET(
                 status: travelerGroups.status,
                 assignedAgentId: travelerGroups.assignedAgentId,
                 emergencyContact: travelerGroups.emergencyContact,
+                version: travelerGroups.version,
                 createdAt: travelerGroups.createdAt,
                 updatedAt: travelerGroups.updatedAt,
             })
@@ -58,6 +61,7 @@ export async function GET(
                   nationality: travelers.nationality,
                   preferences: travelers.preferences,
                   isPrimary: travelers.isPrimary,
+                  version: travelers.version,
                   createdAt: travelers.createdAt,
                   updatedAt: travelers.updatedAt,
               }).from(travelers).where(eq(travelers.groupId, id)).orderBy(asc(travelers.fullName)),
@@ -94,13 +98,7 @@ export async function PATCH(
     const { id } = parsedParams.data;
     const parsed = await parseJson(request, updateTravelerGroupSchema);
     if (!parsed.ok) return parsed.response;
-    const update: Partial<typeof travelerGroups.$inferInsert> = { ...parsed.data, updatedAt: new Date() };
-    const [group] = await db
-        .update(travelerGroups)
-        .set(update)
-        .where(eq(travelerGroups.id, id))
-        .returning();
-    return group
-        ? Response.json(group)
-        : Response.json({ error: "Traveler group not found" }, { status: 404 });
+    const { expectedVersion, ...values } = parsed.data;
+    try { return Response.json(await editTravelerGroup(id, expectedVersion, values)); }
+    catch (error) { try { return domainErrorResponse(error); } catch { return Response.json({ error: "Unable to update traveler group" }, { status: 500 }); } }
 }

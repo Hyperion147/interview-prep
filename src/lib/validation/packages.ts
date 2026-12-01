@@ -17,7 +17,6 @@ const fields = {
     durationDays: positiveInteger.max(365),
     durationNights: nonNegativeInteger.max(365),
     price: monetaryAmount.max(9_999_999_999.99),
-    status: z.enum(["draft", "active", "inactive"]),
 };
 export const createPackageSchema = z.object({
     ...fields,
@@ -27,9 +26,35 @@ export const createPackageSchema = z.object({
     hotel: fields.hotel.default("Premium accommodation"),
     rating: fields.rating.default(4.5),
     features: fields.features.default([]),
-    status: fields.status.default("draft"),
 }).strict();
-export const updatePackageSchema = z.object(fields).partial().strict().refine(
-    (value) => Object.keys(value).length > 0,
+export const updatePackageSchema = z.object(fields).partial().extend({
+    expectedVersion: z.number().int().positive(),
+}).strict().refine(
+    (value) => Object.keys(value).some((key) => key !== "expectedVersion"),
     "At least one package field is required",
 );
+
+export const packageCommandSchema = z.discriminatedUnion("command", [
+    z.object({
+        command: z.literal("publish"),
+        expectedVersion: z.number().int().positive(),
+    }).strict(),
+    z.object({
+        command: z.literal("unpublish"),
+        expectedVersion: z.number().int().positive(),
+    }).strict(),
+    z.object({
+        command: z.literal("retire"),
+        expectedVersion: z.number().int().positive(),
+        reason: requiredString("Retirement reason", 500),
+    }).strict(),
+    z.object({
+        command: z.literal("restore"),
+        expectedVersion: z.number().int().positive(),
+        reason: requiredString("Restore reason", 500),
+    }).strict(),
+]);
+
+export type CreatePackageInput = z.infer<typeof createPackageSchema>;
+export type UpdatePackageInput = z.infer<typeof updatePackageSchema>;
+export type PackageCommandInput = z.infer<typeof packageCommandSchema>;
