@@ -101,3 +101,7 @@ Trip proposal and booking use the lead policy and transaction, while the unverif
 Packages use `draft → active → inactive` for publication and a terminal-looking but reversible `retired` state. Publish, unpublish, retire and restore are explicit versioned commands; retirement/restoration require reasons. Restore returns to draft so public visibility always requires a new publish decision. Ordinary edits cannot change lifecycle, and deletion is disabled.
 
 Conversation notes are append-only domain operations with actor attribution and atomic audit insertion. They deliberately do not advance the conversation version because independent notes commute. Organization-wide WhatsApp automation changes do require an expected version and reason because conflicting policy changes must not silently overwrite each other.
+
+## Customer identity operations
+
+Customer creation accepts optional unverified contact evidence and writes sanitized audit history atomically. Shared contacts are permitted and never merge customers. Authentication linking and revocation are explicit administrator operations; active Supabase subjects are database-unique, conflicting claims fail closed, and retries for the same customer are idempotent. Relationship backfill is not a migration side effect and requires a separately reviewed command.

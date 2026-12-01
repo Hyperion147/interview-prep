@@ -1,5 +1,9 @@
 # Authorization boundaries
 
+## Stable customer ownership
+
+Customer portal authority is an active `customer_auth_identities` link from the Supabase subject to a stable customer UUID. Matching email or phone values are contact evidence only and do not grant ownership. Link and revoke operations are administrator-only, transactional and audited. Existing portal loaders still using verified-email compatibility are explicitly unresolved and must cut over only after reviewed customer relationships are applied.
+
 ## Security model
 
 TravelDesk separates four concerns:

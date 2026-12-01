@@ -1,6 +1,7 @@
 export type CustomerIdentity = {
     authUserId: string;
     verifiedEmail: string;
+    customerId?: string;
 };
 
 export function normalizeCustomerEmail(value: string) {

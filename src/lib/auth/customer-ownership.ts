@@ -7,6 +7,7 @@ import {
     type CustomerIdentity,
 } from "./customer-policy";
 import { getSyntheticAuthSession } from "./test-auth-context";
+import { resolveCustomerByAuthIdentity } from "@/lib/domain/customers";
 
 export { ownsCustomerEmail } from "./customer-policy";
 
@@ -31,4 +32,11 @@ export async function getCustomerIdentity(): Promise<CustomerIdentity | null> {
         authUserId: user.id,
         verifiedEmail: normalizeCustomerEmail(user.email),
     };
+}
+
+export async function getStableCustomerIdentity(): Promise<CustomerIdentity | null> {
+    const identity = await getCustomerIdentity();
+    if (!identity) return null;
+    const customerId = await resolveCustomerByAuthIdentity(identity.authUserId);
+    return customerId ? { ...identity, customerId } : null;
 }
