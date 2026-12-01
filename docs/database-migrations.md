@@ -146,3 +146,9 @@ Deploy migration 0005 before the Task 6D routes/UI. Fresh installation and dispo
 `0006_thankful_martin_li.sql` adds package retirement, package optimistic versions, retirement metadata, internal-note author attribution and disabled defaults for newly created global/per-conversation automation records. It preserves existing rows and does not invent historical retirement reasons or note authors. Existing automation choices are not rewritten.
 
 `0007_dark_swordsman.sql` adds version `1` to the global messaging-policy aggregate so future changes can reject stale clients and write reliable audit history. Deploy both migrations before the package-command, audited-note and messaging-policy routes. Roll forward is preferred because the package enum value cannot be removed safely after use.
+
+## Migration 0008: stable customer identity expansion
+
+`0008_dusty_ulik.sql` creates stable customers, customer contact points and explicit Supabase authentication identity links. It adds nullable customer foreign keys to leads, traveler groups and visa applications. Conversations, follow-ups and trip workflows derive identity through their lead; documents derive it through their traveler group or visa parent.
+
+This migration performs no identity backfill, verification inference, merge or ownership transfer. Existing email and phone fields remain historical/operational snapshots. Run `pnpm db:test:legacy-upgrade` against disposable PostgreSQL and the read-only reconciliation command before preparing a separately reviewed backfill.

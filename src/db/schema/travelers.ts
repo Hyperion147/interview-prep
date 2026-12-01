@@ -14,6 +14,7 @@ import {
 import { agents } from "./auth";
 import { leads } from "./leads";
 import { visaApplications } from "./visas";
+import { customers } from "./customers";
 
 export const travelerGroupStatusEnum = pgEnum("traveler_group_status", [
     "prospect",
@@ -42,6 +43,7 @@ export const travelerGroups = pgTable(
     "traveler_groups",
     {
         id: uuid("id").defaultRandom().primaryKey(),
+        customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
         leadId: uuid("lead_id").references(() => leads.id, {
             onDelete: "set null",
         }),
@@ -67,6 +69,7 @@ export const travelerGroups = pgTable(
     (table) => [
         index("traveler_groups_email_idx").on(table.customerEmail),
         index("traveler_groups_lead_idx").on(table.leadId),
+        index("traveler_groups_customer_idx").on(table.customerId),
     ],
 ).enableRLS();
 

@@ -12,6 +12,7 @@ import * as whatsappSchema from "./schema/whatsapp";
 import * as tripWorkflowSchema from "./schema/trip-workflow";
 import * as travelerSchema from "./schema/travelers";
 import * as auditSchema from "./schema/audit";
+import * as customerSchema from "./schema/customers";
 
 if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL is not configured");
@@ -34,5 +35,6 @@ export const db = drizzle(pool, {
     ...tripWorkflowSchema,
     ...travelerSchema,
     ...auditSchema,
+    ...customerSchema,
   },
 });

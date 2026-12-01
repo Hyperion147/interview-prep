@@ -64,6 +64,14 @@
       "purpose": "Add optimistic concurrency to organization-wide messaging automation policy changes.",
       "rollbackStrategy": "Roll forward. If an exceptional rollback is required, first deploy code that no longer requires the settings version and retain the associated messaging-policy audit events.",
       "existingDatabaseStrategy": "Preserves the existing messaging policy choice and initializes its aggregate version to 1 without changing enabled or disabled state."
+    },
+    {
+      "tag": "0008_dusty_ulik",
+      "file": "0008_dusty_ulik.sql",
+      "sha256": "6e3d98beec1e43f7f0d4be4eb1debe48d775c2368f509e8d2690196bd21ed742",
+      "purpose": "Add stable customers, shared contact evidence, explicit Supabase identity links, and nullable customer relationships for leads, traveler groups, and visa applications.",
+      "rollbackStrategy": "Roll forward. Before an exceptional rollback, export customer identities, contact evidence, auth links and relationship assignments; deploy code that no longer reads the new nullable relationships before removing them.",
+      "existingDatabaseStrategy": "Schema expansion only. Existing leads, traveler groups, visas and auth users remain unchanged and unlinked. Run the read-only reconciliation report and apply only separately reviewed relationships; never infer verification or ownership during migration."
     }
   ]
 }

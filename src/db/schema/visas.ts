@@ -10,6 +10,7 @@ import {
     uuid,
     varchar,
 } from "drizzle-orm/pg-core";
+import { customers } from "./customers";
 
 export const visaStatusEnum = pgEnum("visa_status", [
     "draft",
@@ -35,6 +36,7 @@ export const visaApplications = pgTable(
     "visa_applications",
     {
         id: uuid("id").defaultRandom().primaryKey(),
+        customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
         applicantName: varchar("applicant_name", { length: 160 }).notNull(),
         email: varchar("email", { length: 254 }).notNull(),
         phone: varchar("phone", { length: 30 }).notNull(),
@@ -71,6 +73,7 @@ export const visaApplications = pgTable(
         index("visa_document_status_idx").on(table.documentStatus),
         index("visa_passport_idx").on(table.passportNumber),
         index("visa_created_at_idx").on(table.createdAt),
+        index("visa_customer_idx").on(table.customerId),
     ],
 );
 
