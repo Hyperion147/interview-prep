@@ -35,6 +35,10 @@ import { PATCH as packagePatch, DELETE as packageDelete } from "../../src/app/ap
 import { POST as packageCommandPost } from "../../src/app/api/packages/[id]/commands/route";
 import { GET as publicPackagesGet } from "../../src/app/api/public/packages/route";
 import { POST as conversationNotePost } from "../../src/app/api/inbox/[id]/notes/route";
+import { POST as customerPost } from "../../src/app/api/customers/route";
+import { POST as customerIdentityLinkPost, DELETE as customerIdentityLinkDelete } from "../../src/app/api/customers/[id]/identity-links/route";
+import { customerAuthIdentities, customers } from "../../src/db/schema/customers";
+import { getStableCustomerIdentity } from "../../src/lib/auth/customer-ownership";
 
 const ids = {
     admin: "10000000-0000-4000-8000-000000000001",
@@ -509,4 +513,42 @@ test("lead financial estimates require financial visibility and remain estimates
     const adminList = await asSession(sessions.admin, () => leadsGet());
     const adminRows = await adminList.json();
     assert.equal(adminRows.find((row: { id: string }) => row.id === lead.id).estimatedValue, "75000.00");
+});
+
+test("stable customer ownership requires an explicit auth link and admin controls linking", async () => {
+    const deniedCreate = await asSession(sessions.restricted, () => customerPost(request({ displayName: "Denied" })));
+    assert.equal(deniedCreate.status, 403);
+    const createdResponse = await asSession(sessions.sales, () => customerPost(request({ displayName: "Route Customer", contacts: [{ type: "email", value: sessions.customerA.email, source: "staff", primary: true }] })));
+    assert.equal(createdResponse.status, 201);
+    const customer = await createdResponse.json();
+
+    const matchingEmailOnly = await asSession(sessions.customerA, () => getStableCustomerIdentity());
+    assert.equal(matchingEmailOnly, null);
+    const deniedLink = await asSession(sessions.sales, () => customerIdentityLinkPost(
+        request({ authUserId: ids.customerA, reason: "Attempted by sales agent" }),
+        { params: Promise.resolve({ id: customer.id }) },
+    ));
+    assert.equal(deniedLink.status, 403);
+    const linkedResponse = await asSession(sessions.admin, () => customerIdentityLinkPost(
+        request({ authUserId: ids.customerA, reason: "Identity evidence reviewed" }),
+        { params: Promise.resolve({ id: customer.id }) },
+    ));
+    assert.equal(linkedResponse.status, 201);
+    const linked = await linkedResponse.json();
+    const stable = await asSession({ ...sessions.customerA, email: "changed@example.test" }, () => getStableCustomerIdentity());
+    assert.equal(stable?.customerId, customer.id);
+
+    const other = await db.insert(customers).values({ displayName: "Other Customer", creationSource: "staff" }).returning();
+    const conflict = await asSession(sessions.admin, () => customerIdentityLinkPost(
+        request({ authUserId: ids.customerA, reason: "Conflicting ownership attempt" }),
+        { params: Promise.resolve({ id: other[0].id }) },
+    ));
+    assert.equal(conflict.status, 409);
+    assert.equal((await db.select().from(customerAuthIdentities).where(eq(customerAuthIdentities.providerSubject, ids.customerA))).length, 1);
+    const revokeRequest = new Request(`http://localhost/api/customers/${customer.id}/identity-links?linkId=${linked.id}`, { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason: "Customer access revoked by administrator" }) });
+    const revoked = await asSession(sessions.admin, () => customerIdentityLinkDelete(revokeRequest, { params: Promise.resolve({ id: customer.id }) }));
+    assert.equal(revoked.status, 200);
+    assert.equal(await asSession(sessions.customerA, () => getStableCustomerIdentity()), null);
+    const audits = await db.select().from(domainAuditEvents).where(and(eq(domainAuditEvents.entityId, customer.id), eq(domainAuditEvents.command, "unlink_auth_identity")));
+    assert.equal(audits.length, 1);
 });

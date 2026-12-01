@@ -11,6 +11,7 @@ import { travelerDocuments, travelerGroups, travelers } from "../../src/db/schem
 import { crmAutomationSettings, leadActivities, leadAutomation, whatsappMessages } from "../../src/db/schema/whatsapp";
 import { tripWorkflow } from "../../src/db/schema/trip-workflow";
 import { travelPackages } from "../../src/db/schema/packages";
+import { customerAuthIdentities, customerContactPoints, customers } from "../../src/db/schema/customers";
 import { executeFollowUpCommand, scheduleFollowUp } from "../../src/lib/domain/follow-ups";
 import { editLead, executeLeadCommand } from "../../src/lib/domain/leads";
 import { addVisaChecklistItem, executeChecklistCommand } from "../../src/lib/domain/visa-documents";
@@ -20,10 +21,12 @@ import { createConversationNote, executeConversationCommand, recordInboundConver
 import { createPackage, editPackage, executePackageCommand } from "../../src/lib/domain/packages";
 import { editTraveler, executeTravelerGroupCommand } from "../../src/lib/domain/travelers";
 import { acceptTripProposal, confirmTripBooking, createTripProposal, reviseTripProposal } from "../../src/lib/domain/trips";
+import { createCustomer, linkCustomerAuthIdentity } from "../../src/lib/domain/customers";
+import { resolveCustomerIdentity } from "../../src/lib/customer-identity/resolution";
 
 const actor = { authUserId: "11111111-1111-4111-8111-111111111111", role: "admin" as const, recordId: "22222222-2222-4222-8222-222222222222", permissions: ["*"] };
 const context = { actor, correlationId: "integration-task-6b" };
-const created = { leads: [] as string[], visas: [] as string[], agents: [] as string[], groups: [] as string[], packages: [] as string[] };
+const created = { leads: [] as string[], visas: [] as string[], agents: [] as string[], groups: [] as string[], packages: [] as string[], customers: [] as string[] };
 
 after(async () => {
     if (created.packages.length) await db.delete(travelPackages).where(inArray(travelPackages.id, created.packages));
@@ -31,6 +34,11 @@ after(async () => {
     if (created.groups.length) await db.delete(travelerGroups).where(inArray(travelerGroups.id, created.groups));
     if (created.agents.length) await db.delete(agents).where(inArray(agents.id, created.agents));
     if (created.leads.length) await db.delete(leads).where(inArray(leads.id, created.leads));
+    if (created.customers.length) {
+        await db.delete(customerAuthIdentities).where(inArray(customerAuthIdentities.customerId, created.customers));
+        await db.delete(customerContactPoints).where(inArray(customerContactPoints.customerId, created.customers));
+        await db.delete(customers).where(inArray(customers.id, created.customers));
+    }
 });
 
 const packageInput = {
@@ -418,4 +426,36 @@ test("new messaging automation records fail closed by default", async () => {
     const [settings] = await db.insert(crmAutomationSettings).values({ id: `test-${crypto.randomUUID()}` }).returning();
     assert.equal(settings.whatsappAutoReplyEnabled, false);
     await db.delete(crmAutomationSettings).where(eq(crmAutomationSettings.id, settings.id));
+});
+
+test("customers exist without accounts or email and support shared contact evidence", async () => {
+    const first = await createCustomer({ displayName: "Customer One", creationSource: "staff", contacts: [{ type: "phone", value: "+1 202 555 0111", source: "staff", primary: true }] }, context);
+    const second = await createCustomer({ displayName: "Customer Two", creationSource: "staff", contacts: [{ type: "phone", value: "+1 202 555 0111", source: "observed", primary: true }] }, context);
+    const third = await createCustomer({ displayName: "No Contact Customer", creationSource: "staff" }, context);
+    created.customers.push(first.id, second.id, third.id);
+    const matches = await resolveCustomerIdentity([{ type: "phone", value: "+12025550111" }]);
+    assert.equal(matches.outcome, "multiple");
+    const [lead] = await db.insert(leads).values({ customerId: first.id, fullName: "Repeat Enquiry", email: "snapshot@example.test", phone: "+12025550111", destination: "Rome" }).returning();
+    created.leads.push(lead.id);
+    const [another] = await db.insert(leads).values({ customerId: first.id, fullName: "Second Enquiry", email: "new@example.test", phone: "+12025550111", destination: "Paris" }).returning();
+    created.leads.push(another.id);
+    assert.equal((await db.select().from(leads).where(eq(leads.customerId, first.id))).length, 2);
+});
+
+test("authentication subjects link once, fail closed on conflict, and audit atomically", async () => {
+    const first = await createCustomer({ displayName: "Linked Customer", creationSource: "staff" }, context);
+    const second = await createCustomer({ displayName: "Conflicting Customer", creationSource: "staff" }, context);
+    created.customers.push(first.id, second.id);
+    const authUserId = crypto.randomUUID();
+    const link = await linkCustomerAuthIdentity(first.id, { authUserId, source: "staff", reason: "Verified by administrator" }, context);
+    const repeat = await linkCustomerAuthIdentity(first.id, { authUserId, source: "staff", reason: "Idempotent retry" }, context);
+    assert.equal(repeat.id, link.id);
+    await assert.rejects(() => linkCustomerAuthIdentity(second.id, { authUserId, source: "staff", reason: "Conflicting claim" }, context));
+    assert.equal((await db.select().from(customerAuthIdentities).where(eq(customerAuthIdentities.providerSubject, authUserId))).length, 1);
+    const audits = await db.select().from(domainAuditEvents).where(and(eq(domainAuditEvents.entityId, first.id), eq(domainAuditEvents.command, "link_auth_identity")));
+    assert.equal(audits.length, 1);
+    assert.equal(JSON.stringify(audits).includes(authUserId), false);
+    const before = await db.select({ id: customers.id }).from(customers);
+    await assert.rejects(() => createCustomer({ displayName: "Must Roll Back", creationSource: "staff", contacts: [{ type: "email", value: "rollback@example.test", source: "staff" }] }, { ...context, actor: { ...actor, authUserId: "invalid" } }));
+    assert.equal((await db.select({ id: customers.id }).from(customers)).length, before.length);
 });
