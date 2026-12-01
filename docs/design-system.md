@@ -395,7 +395,7 @@ Implemented on 1 December 2026. Global visual consistency remains pending manual
 ### Ownership model
 
 1. `src/app/admin/layout.tsx` and `src/components/admin-sidebar.tsx` form **AdminShell**. They own authentication, permission-filtered navigation, the 48px global header, the only breadcrumb trail, account controls, responsive navigation, and the main viewport.
-2. `src/components/shared/admin-page.tsx` is **AdminPage**. It owns page title/description/actions, a consistent 16px horizontal gutter across standard and full-height layouts, 24px header/content and section rhythm, the standard 96rem content boundary, and explicit `standard`, `detail`, and `workspace` variants.
+2. `src/components/shared/admin-page.tsx` is **AdminPage**. It owns page title/description/actions, a compact 8px horizontal gutter across standard and full-height layouts, full-width viewport usage, 24px header/content and section rhythm, and explicit `standard`, `detail`, and `workspace` variants. Feature panels retain their own 16px internal padding for readability.
 3. Feature components own filters, tables, lists, record panels, forms, domain actions, and business state. They must not render another page breadcrumb, outer page title, viewport background, or independent page padding.
 
 `WorkspaceHeader` remains the shared page-heading composition inside AdminPage. It no longer owns breadcrumbs, outer borders, backgrounds, or padding. Its title is 24/32 semibold and description is 14/21. The shell breadcrumb uses the shadcn Breadcrumb primitive with sibling list items and safe explicit route labels.

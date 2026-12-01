@@ -184,7 +184,7 @@ export function TravelersWorkspace({ canWrite, canReadDocuments, canWriteDocumen
             description="One relationship view for every party, passport, preference and document request."
             variant="workspace"
             primaryAction={canWrite ? <CreateGroup onCreated={loadGroups} /> : undefined}
-            contentClassName="overflow-auto px-4 pb-4 pt-6 sm:pb-6"
+            contentClassName="overflow-auto px-6 pb-4 pt-6 sm:pb-6"
         >
             <div className="grid overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:grid-cols-[350px_minmax(0,1fr)]">
                 <section className="border-b border-slate-200 lg:border-r lg:border-b-0">

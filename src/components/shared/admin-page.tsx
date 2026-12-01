@@ -36,7 +36,7 @@ export function AdminPage({
                 {hideHeader ? (
                     <h1 className="sr-only">{title}</h1>
                 ) : (
-                    <div className="shrink-0 px-4 pt-4 sm:pt-6">
+                    <div className="shrink-0 px-6 pt-4 sm:pt-6">
                         <WorkspaceHeader
                             title={title}
                             description={description}
@@ -57,7 +57,7 @@ export function AdminPage({
             data-admin-page={variant}
             className={cn("min-h-[calc(100svh-3rem)] bg-background text-foreground", className)}
         >
-            <div className="mx-auto w-full max-w-[96rem] px-4 py-6">
+            <div className="w-full px-6 py-6">
                 <WorkspaceHeader
                     title={title}
                     description={description}
