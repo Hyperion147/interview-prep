@@ -1,18 +1,27 @@
 # Stable customer identity handover
 
+## Phase 2A implemented foundation
+
+Migration 0008 introduces `customers`, `customer_contact_points` and `customer_auth_identities`. Leads, traveler groups and visa applications now accept nullable customer IDs. Existing rows remain unlinked: the migration does not infer identity, verification or ownership.
+
+Active Supabase subjects are uniquely linked at the database level. Contacts deliberately are not globally unique because families and company representatives may share them. Customer creation and auth linking are atomic with sanitized audit history. The read-only reconciliation script reports ambiguity without exposing contact values or applying changes.
+
 ## Current relationship map
 
 | Current record | Stable identifier | Current customer relationship |
 |---|---|---|
 | Supabase auth user | Auth UUID | application `users` row may share `auth_user_id`; business records do not reference it |
-| Lead | lead UUID | duplicates customer/contact/enquiry; open-lead dedupe uses normalized phone |
-| Traveler group | group UUID | `customer_email`; optional `lead_id`; assigned agent is operational ownership |
+| Customer | customer UUID | stable identity independent of contacts, authentication, enquiries and travelers |
+| Contact point | contact UUID | typed normalized evidence; shared values are allowed and verification is explicit |
+| Auth identity | identity-link UUID | active Supabase subject explicitly owns one customer; email is not authority |
+| Lead | lead UUID | nullable `customer_id`; legacy contact fields remain enquiry snapshots |
+| Traveler group | group UUID | nullable `customer_id`; `customer_email` remains a compatibility snapshot |
 | Traveler | traveler UUID | belongs to traveler group; repeats personal/passport-derived data |
 | Trip workflow | lead UUID as primary/foreign key | lead relationship plus copied `customer_email`; itinerary/price/date are commercial snapshots |
-| Visa application | visa UUID | email/phone/passport/name are duplicated strings; no customer/traveler FK |
+| Visa application | visa UUID | nullable `customer_id`; submitted identity fields remain operational snapshots |
 | Conversation/AI state | lead UUID | conversation is currently one-to-one with a lead |
 | Follow-up | follow-up UUID | nullable lead FK; task purpose is category-based |
-| Portal | Supabase verified email | joins trip, traveler group and published visa rows by normalized email |
+| Portal | Supabase verified email | still legacy compatibility; stable resolution service is available but loaders are not yet cut over |
 
 ## Migration prerequisites
 
@@ -34,4 +43,4 @@
 - Mutable email currently changes portal reachability.
 - There is no organization boundary to scope customer matching.
 
-The next milestone should implement only the stable identity foundation and reviewed backfill—not Customer 360, tenant redesign, finance or a general CRM rewrite.
+The next milestone should review reconciliation output, create an explicitly approved idempotent relationship application command, and cut portal/trip ownership to stable links. It must not introduce Customer 360, tenant redesign, finance or destructive merging.
