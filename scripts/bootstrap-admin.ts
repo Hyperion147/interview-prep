@@ -6,13 +6,13 @@ import { admins } from "../src/db/schema/auth";
 
 const {
     NEXT_PUBLIC_SUPABASE_URL: url,
-    SUPABASE_SERVICE_ROLE_KEY: key,
+    SUPABASE_SECRET_KEY: key,
     ADMIN_EMAIL: email,
     ADMIN_PASSWORD: password,
 } = process.env;
 if (!url || !key || !email || !password)
     throw new Error(
-        "Set NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, ADMIN_EMAIL, and ADMIN_PASSWORD",
+        "Set NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SECRET_KEY, ADMIN_EMAIL, and ADMIN_PASSWORD",
     );
 
 async function bootstrap() {

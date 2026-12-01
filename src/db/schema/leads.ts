@@ -62,7 +62,7 @@ export const leads = pgTable(
         index("leads_follow_up_idx").on(table.nextFollowUpAt),
         index("leads_customer_idx").on(table.customerId),
     ],
-);
+).enableRLS();
 
 export type LeadRow = typeof leads.$inferSelect;
 export type NewLeadRow = typeof leads.$inferInsert;

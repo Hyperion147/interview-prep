@@ -72,6 +72,14 @@
       "purpose": "Add stable customers, shared contact evidence, explicit Supabase identity links, and nullable customer relationships for leads, traveler groups, and visa applications.",
       "rollbackStrategy": "Roll forward. Before an exceptional rollback, export customer identities, contact evidence, auth links and relationship assignments; deploy code that no longer reads the new nullable relationships before removing them.",
       "existingDatabaseStrategy": "Schema expansion only. Existing leads, traveler groups, visas and auth users remain unchanged and unlinked. Run the read-only reconciliation report and apply only separately reviewed relationships; never infer verification or ownership during migration."
+    },
+    {
+      "tag": "0009_noisy_spyke",
+      "file": "0009_noisy_spyke.sql",
+      "sha256": "139113fc720004cd8782170c5eb65c086cdebd273ba4042dc70694009f14e8a8",
+      "purpose": "Make deny-by-default RLS reproducible for the five operational tables that were previously protected only by the legacy secure CRM SQL script.",
+      "rollbackStrategy": "Roll forward. Disabling RLS would expose server-owned CRM tables through the Supabase Data API and is not an approved rollback.",
+      "existingDatabaseStrategy": "Idempotently enables RLS on chatbot usage, follow-ups, leads, packages and visa applications without changing rows, grants or application behavior."
     }
   ]
 }

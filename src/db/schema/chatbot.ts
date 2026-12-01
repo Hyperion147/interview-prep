@@ -34,4 +34,4 @@ export const chatbotDailyUsage = pgTable(
         index("chatbot_usage_device_idx").on(table.deviceId),
         index("chatbot_usage_user_idx").on(table.authUserId),
     ],
-);
+).enableRLS();

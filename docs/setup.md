@@ -11,7 +11,7 @@ Copy `.env.example` to `.env`. Keep `.env` out of version control.
 | `DATABASE_URL` | Direct PostgreSQL connection used by Drizzle and scripts |
 | `NEXT_PUBLIC_SUPABASE_URL` | Public Supabase project URL |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Browser-safe Supabase publishable key |
-| `SUPABASE_SERVICE_ROLE_KEY` | Server-only administrative key |
+| `SUPABASE_SECRET_KEY` | Server-only administrative key (`sb_secret_...`) |
 | `ADMIN_EMAIL` | Initial admin email used by the bootstrap script |
 | `ADMIN_PASSWORD` | Initial admin password used by the bootstrap script |
 

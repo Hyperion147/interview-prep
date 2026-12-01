@@ -3,12 +3,12 @@ import { createClient } from "@supabase/supabase-js";
 
 export function createAdminClient() {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!url || !serviceKey)
+    const secretKey = process.env.SUPABASE_SECRET_KEY;
+    if (!url || !secretKey)
         throw new Error(
-            "SUPABASE_SERVICE_ROLE_KEY is required to create agent accounts",
+            "SUPABASE_SECRET_KEY is required to create agent accounts",
         );
-    return createClient(url, serviceKey, {
+    return createClient(url, secretKey, {
         auth: { autoRefreshToken: false, persistSession: false },
     });
 }

@@ -72,7 +72,7 @@ export const travelPackages = pgTable(
         ),
         index("packages_status_idx").on(table.status),
     ],
-);
+).enableRLS();
 
 export type TravelPackageRow = typeof travelPackages.$inferSelect;
 export type NewTravelPackageRow = typeof travelPackages.$inferInsert;

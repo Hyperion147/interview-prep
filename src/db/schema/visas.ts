@@ -75,7 +75,7 @@ export const visaApplications = pgTable(
         index("visa_created_at_idx").on(table.createdAt),
         index("visa_customer_idx").on(table.customerId),
     ],
-);
+).enableRLS();
 
 export type VisaApplicationRow = typeof visaApplications.$inferSelect;
 export type NewVisaApplicationRow = typeof visaApplications.$inferInsert;

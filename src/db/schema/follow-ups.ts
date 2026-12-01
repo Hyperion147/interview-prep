@@ -68,7 +68,7 @@ export const followUps = pgTable(
         index("follow_ups_category_idx").on(table.category),
         uniqueIndex("follow_ups_generation_key_unique").on(table.generationKey),
     ],
-);
+).enableRLS();
 
 export type FollowUpRow = typeof followUps.$inferSelect;
 export type NewFollowUpRow = typeof followUps.$inferInsert;
