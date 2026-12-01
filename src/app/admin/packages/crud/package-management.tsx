@@ -1,5 +1,12 @@
 "use client";
-import { AdminSkeleton } from "@/components/admin-skeleton";
+import { CommandDialog, type CommandDialogResult } from "@/components/shared/command-dialog";
+import { EmptyState } from "@/components/shared/empty-state";
+import { ErrorState } from "@/components/shared/error-state";
+import { LoadingRows } from "@/components/shared/loading-rows";
+import { SideSheet } from "@/components/shared/side-sheet";
+import { StatusBadge } from "@/components/shared/status-badge";
+import { WorkspaceHeader } from "@/components/shared/workspace-header";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
 import { Textarea } from "@/components/ui/textarea";
@@ -7,17 +14,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { adminRequest as fetch } from "@/lib/crm/admin-request";
 
 import { Button } from "@/components/ui/button";
-import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
     CalendarDays,
-    Globe2,
     MapPin,
     Pencil,
     Plus,
     Search,
-    X,
 } from "lucide-react";
+import { toast } from "sonner";
 import {
     normalizePackage,
     packageCategories,
@@ -64,8 +69,7 @@ function editablePackage(item: TravelPackage): PackageDraft {
         price: item.price,
     };
 }
-const input =
-    "h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15";
+const input = "h-9";
 function Field({
     label,
     children,
@@ -75,7 +79,7 @@ function Field({
 }) {
     return (
         <label>
-            <span className="mb-1.5 block text-sm font-medium text-slate-700">
+            <span className="mb-1.5 block text-xs font-semibold leading-4 text-foreground">
                 {label}
             </span>
             {children}
@@ -132,7 +136,7 @@ function PackageForm({
     }
     return (
         <form onSubmit={submit}>
-            <div className="grid gap-4 p-6 sm:grid-cols-2">
+            <div className="grid gap-4 p-5 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                     <Field label="Package name">
                         <Input
@@ -302,22 +306,18 @@ function PackageForm({
                 </div>
             </div>
             {error && (
-                <p className="mx-6 mb-4 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">
+                <p role="alert" className="mx-5 mb-4 rounded-lg bg-critical px-3 py-2 text-sm text-critical-foreground">
                     {error}
                 </p>
             )}
-            <div className="flex justify-end gap-3 border-t bg-slate-50 px-6 py-4">
-                <Button
-                    type="button"
-                    onClick={onClose}
-                    className="rounded-lg border bg-white px-4 py-2 text-sm font-semibold"
-                >
+            <div className="flex justify-end gap-3 border-t bg-muted/40 px-5 py-4">
+                <Button type="button" onClick={onClose} variant="outline">
                     Cancel
                 </Button>
                 <Button
                     type="submit"
                     disabled={saving}
-                    className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+                    aria-busy={saving}
                 >
                     {saving
                         ? "Saving…"
@@ -339,24 +339,31 @@ export function PackageManagement() {
     const [state, setState] = useState("all");
     const [city, setCity] = useState("all");
     const [loading, setLoading] = useState(true);
-    const [error, setError] = useState("");
+    const [loadError, setLoadError] = useState("");
+    const [lifecycleDialog, setLifecycleDialog] = useState<{
+        item: TravelPackage;
+        command: "retire" | "restore";
+    } | null>(null);
+    async function load() {
+        setLoading(true);
+        setLoadError("");
+        try {
+            const response = await fetch("/api/packages", { cache: "no-store" });
+            const data = await response.json();
+            if (!response.ok)
+                throw new Error(data.error ?? "Unable to load packages");
+            setItems(data.map(normalizePackage));
+        } catch (cause) {
+            setLoadError(
+                cause instanceof Error ? cause.message : "Unable to load packages",
+            );
+        } finally {
+            setLoading(false);
+        }
+    }
     useEffect(() => {
-        fetch("/api/packages", { cache: "no-store" })
-            .then(async (response) => {
-                const data = await response.json();
-                if (!response.ok)
-                    throw new Error(data.error ?? "Unable to load packages");
-                return data;
-            })
-            .then((rows) => setItems(rows.map(normalizePackage)))
-            .catch((cause) =>
-                setError(
-                    cause instanceof Error
-                        ? cause.message
-                        : "Unable to load packages",
-                ),
-            )
-            .finally(() => setLoading(false));
+        const timer = window.setTimeout(() => void load(), 0);
+        return () => window.clearTimeout(timer);
     }, []);
     const countries = useMemo(
         () =>
@@ -420,122 +427,119 @@ export function PackageManagement() {
         setState("all");
         setCity("all");
     }
-    if (loading) return <AdminSkeleton label="Loading packages" />;
-    if (error)
+    if (loading)
         return (
-            <main className="grid min-h-screen place-items-center bg-slate-50 p-6">
-                <div className="max-w-md rounded-2xl border border-rose-200 bg-white p-6 text-center shadow-sm">
-                    <h1 className="font-bold text-slate-900">
-                        Packages could not be loaded
-                    </h1>
-                    <p className="mt-2 text-sm text-rose-700">{error}</p>
-                    <Button
-                        className="mt-5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white"
-                        onClick={() => window.location.reload()}
-                    >
-                        Try again
-                    </Button>
+            <main className="min-h-screen bg-background">
+                <WorkspaceHeader
+                    breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Packages" }]}
+                    title="Package catalogue"
+                    description="Create and manage the travel experiences published to customers."
+                />
+                <div className="p-4 sm:p-6 lg:p-7">
+                    <div className="overflow-hidden rounded-xl border bg-background">
+                        <LoadingRows count={6} label="Loading packages" />
+                    </div>
+                </div>
+            </main>
+        );
+    if (loadError)
+        return (
+            <main className="min-h-screen bg-background">
+                <WorkspaceHeader
+                    breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Packages" }]}
+                    title="Package catalogue"
+                    description="Create and manage the travel experiences published to customers."
+                />
+                <div className="grid min-h-[50vh] place-items-center p-6">
+                    <ErrorState
+                        title="Packages could not be loaded"
+                        description={loadError}
+                        onRetry={() => void load()}
+                    />
                 </div>
             </main>
         );
     async function runLifecycle(
         item: TravelPackage,
         command: "publish" | "unpublish" | "retire" | "restore",
-    ) {
-        const reason =
-            command === "retire" || command === "restore"
-                ? window.prompt(
-                      command === "retire"
-                          ? `Why is “${item.name}” being retired?`
-                          : `Why is “${item.name}” being restored?`,
-                  )
-                : null;
-        if ((command === "retire" || command === "restore") && !reason?.trim())
-            return;
+        reason?: string,
+    ): Promise<CommandDialogResult> {
         const response = await fetch(`/api/packages/${item.id}/commands`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 command,
                 expectedVersion: item.version,
-                ...(reason ? { reason: reason.trim() } : {}),
+                ...(reason ? { reason } : {}),
             }),
         });
         const data = await response.json();
         if (response.ok) {
             const updated = normalizePackage(data);
             setItems((old) => old.map((value) => value.id === updated.id ? updated : value));
-        } else setError(data.error ?? "Unable to change package lifecycle");
+            toast.success(
+                command === "publish"
+                    ? "Package published"
+                    : command === "unpublish"
+                      ? "Package unpublished"
+                      : command === "retire"
+                        ? "Package retired"
+                        : "Package restored to draft",
+            );
+            return { ok: true };
+        }
+        const error = data.error ?? "Unable to change package lifecycle";
+        if (command === "publish" || command === "unpublish") toast.error(error);
+        return { ok: false, error, conflict: response.status === 409 };
+    }
+
+    function clearFilters() {
+        setSearch("");
+        resetLocation("all");
     }
 
     return (
-        <main className="min-h-screen bg-slate-50 text-slate-900">
-            <header className="border-b bg-white px-5 py-5 sm:px-8">
-                <Link
-                    href="/"
-                    className="text-xs font-semibold uppercase tracking-[.18em] text-blue-600"
-                >
-                    TravelDesk / Admin
-                </Link>
-                <h1 className="mt-1 text-2xl font-bold">Travel packages</h1>
-            </header>
-            <div className="p-5 sm:p-8">
-                <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-                    <div>
-                        <h2 className="text-xl font-bold">Package catalogue</h2>
-                        <p className="mt-1 text-sm text-slate-500">
-                            Create and organize domestic and international
-                            experiences.
-                        </p>
-                    </div>
+        <main className="min-h-screen bg-background text-foreground">
+            <WorkspaceHeader
+                breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Packages" }]}
+                title="Package catalogue"
+                description="Create and manage the travel experiences published to customers. Prices are catalogue estimates, not live availability."
+                primaryAction={
                     <Button
                         onClick={() => setEditing("new")}
-                        className="inline-flex w-fit items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white"
                     >
                         <Plus className="size-4" />
                         New package
                     </Button>
-                </div>
-                <section className="mb-6 grid gap-4 sm:grid-cols-3">
-                    <div className="rounded-2xl border bg-white p-5 shadow-sm">
-                        <p className="text-sm text-slate-500">Total packages</p>
-                        <p className="mt-2 text-3xl font-bold">
-                            {items.length}
-                        </p>
-                    </div>
-                    <div className="rounded-2xl border bg-white p-5 shadow-sm">
-                        <p className="text-sm text-slate-500">Domestic</p>
-                        <p className="mt-2 text-3xl font-bold">
-                            {
-                                items.filter((x) => x.category === "domestic")
-                                    .length
-                            }
-                        </p>
-                    </div>
-                    <div className="rounded-2xl border bg-white p-5 shadow-sm">
-                        <p className="text-sm text-slate-500">International</p>
-                        <p className="mt-2 text-3xl font-bold">
-                            {
-                                items.filter(
-                                    (x) => x.category === "international",
-                                ).length
-                            }
-                        </p>
-                    </div>
+                }
+            />
+            <div className="space-y-5 p-4 sm:p-6 lg:p-7">
+                <section aria-label="Package summary" className="grid overflow-hidden rounded-xl border bg-background sm:grid-cols-3">
+                    {[
+                        ["Total packages", items.length],
+                        ["Domestic", items.filter((x) => x.category === "domestic").length],
+                        ["International", items.filter((x) => x.category === "international").length],
+                    ].map(([label, value], index) => (
+                        <div className={`px-4 py-3 ${index ? "border-t sm:border-l sm:border-t-0" : ""}`} key={label}>
+                            <p className="text-xs font-medium text-muted-foreground">{label}</p>
+                            <p className="mt-0.5 text-lg font-semibold tabular-nums">{value}</p>
+                        </div>
+                    ))}
                 </section>
-                <section className="rounded-2xl border bg-white p-4 shadow-sm">
-                    <div className="grid gap-3 lg:grid-cols-[2fr_repeat(4,1fr)]">
+                <section aria-label="Package filters" className="rounded-xl border bg-background p-3">
+                    <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(240px,2fr)_repeat(4,minmax(130px,1fr))]">
                         <div className="relative">
-                            <Search className="absolute left-3 top-3 size-4 text-slate-400" />
+                            <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                             <Input
                                 className={`${input} pl-9`}
+                                aria-label="Search packages"
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
                                 placeholder="Search packages or destinations…"
                             />
                         </div>
                         <SelectField
-                            className="h-10 capitalize"
+                            className="h-9 capitalize"
                             value={category}
                             onValueChange={(value) =>
                                 resetLocation(value as PackageCategory | "all")
@@ -549,7 +553,7 @@ export function PackageManagement() {
                             ]}
                         />
                         <SelectField
-                            className="h-10"
+                            className="h-9"
                             value={country}
                             onValueChange={(value) => {
                                 setCountry(value);
@@ -565,7 +569,7 @@ export function PackageManagement() {
                             ]}
                         />
                         <SelectField
-                            className="h-10"
+                            className="h-9"
                             value={state}
                             onValueChange={(value) => {
                                 setState(value);
@@ -580,7 +584,7 @@ export function PackageManagement() {
                             ]}
                         />
                         <SelectField
-                            className="h-10"
+                            className="h-9"
                             value={city}
                             onValueChange={setCity}
                             options={[
@@ -593,84 +597,89 @@ export function PackageManagement() {
                         />
                     </div>
                 </section>
-                <section className="mt-6 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+                <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                    <p aria-live="polite">Showing {shown.length} of {items.length} packages</p>
+                    {(search || category !== "all" || country !== "all" || state !== "all" || city !== "all") && (
+                        <Button variant="ghost" size="sm" onClick={clearFilters}>Clear filters</Button>
+                    )}
+                </div>
+                <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                     {shown.map((item) => (
                         <article
                             key={item.id}
-                            className="overflow-hidden rounded-2xl border bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                            className="flex min-w-0 flex-col rounded-xl border bg-background"
                         >
-                            <div
-                                className={`h-2 ${item.category === "domestic" ? "bg-emerald-500" : "bg-blue-600"}`}
-                            />
-                            <div className="p-5">
+                            <div className="flex flex-1 flex-col p-4">
                                 <div className="flex items-start justify-between gap-3">
-                                    <div>
-                                        <span
-                                            className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${item.category === "domestic" ? "bg-emerald-50 text-emerald-700" : "bg-blue-50 text-blue-700"}`}
-                                        >
+                                    <div className="min-w-0">
+                                        <Badge variant={item.category === "domestic" ? "neutral" : "information"} className="capitalize">
                                             {item.category}
-                                        </span>
-                                        <h3 className="mt-3 text-lg font-bold">
+                                        </Badge>
+                                        <h2 className="mt-2 truncate text-base font-semibold leading-6">
                                             {item.name}
-                                        </h3>
+                                        </h2>
                                     </div>
-                                    <span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold capitalize text-slate-600">
-                                        {item.status}
-                                    </span>
+                                    <StatusBadge domain="publication" value={item.status} />
                                 </div>
-                                <p className="mt-3 line-clamp-2 text-sm leading-6 text-slate-500">
+                                <p className="mt-2 line-clamp-2 text-sm leading-[1.3125rem] text-muted-foreground">
                                     {item.description}
                                 </p>
-                                <div className="mt-4 space-y-2 text-sm text-slate-600">
+                                <div className="mt-3 space-y-1.5 text-xs text-muted-foreground">
                                     <p className="flex items-center gap-2">
-                                        <MapPin className="size-4 text-slate-400" />
+                                        <MapPin className="size-3.5" />
                                         {item.city}, {item.state},{" "}
                                         {item.country}
                                     </p>
                                     <p className="flex items-center gap-2">
-                                        <CalendarDays className="size-4 text-slate-400" />
+                                        <CalendarDays className="size-3.5" />
                                         {item.durationDays} days /{" "}
                                         {item.durationNights} nights
                                     </p>
                                 </div>
-                                <div className="mt-5 flex items-end justify-between border-t pt-4">
+                                <div className="mt-auto flex flex-wrap items-end justify-between gap-3 border-t pt-3">
                                     <div>
-                                        <p className="text-xs text-slate-400">
-                                            Per person
+                                        <p className="text-xs text-muted-foreground">
+                                            Catalogue estimate · per person
                                         </p>
-                                        <p className="text-xl font-bold">
+                                        <p className="text-base font-semibold tabular-nums">
                                             ₹
                                             {item.price.toLocaleString("en-IN")}
                                         </p>
                                     </div>
-                                    <div className="flex gap-1">
+                                    <div className="flex flex-wrap justify-end gap-1">
                                         {item.status !== "retired" && <Button
-                                            title="Edit"
+                                            aria-label={`Edit ${item.name}`}
                                             onClick={() => setEditing(item)}
-                                            className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-blue-600"
+                                            variant="ghost"
+                                            size="icon-sm"
                                         >
                                             <Pencil className="size-4" />
                                         </Button>}
                                         {(item.status === "draft" || item.status === "inactive") && <Button
-                                            onClick={() => runLifecycle(item, "publish")}
-                                            className="rounded-lg px-2 py-1 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
+                                            onClick={() => void runLifecycle(item, "publish")}
+                                            variant="outline"
+                                            size="sm"
                                         >Publish</Button>}
                                         {item.status === "active" && <Button
-                                            onClick={() => runLifecycle(item, "unpublish")}
-                                            className="rounded-lg px-2 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-50"
+                                            onClick={() => void runLifecycle(item, "unpublish")}
+                                            variant="outline"
+                                            size="sm"
                                         >Unpublish</Button>}
                                         {item.status !== "retired" && <Button
-                                            onClick={() => runLifecycle(item, "retire")}
-                                            className="rounded-lg px-2 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                                            onClick={() => setLifecycleDialog({ item, command: "retire" })}
+                                            variant="ghost"
+                                            size="sm"
+                                            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                                         >Retire</Button>}
                                         {item.status === "retired" && <Button
-                                            onClick={() => runLifecycle(item, "restore")}
-                                            className="rounded-lg px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                                            onClick={() => setLifecycleDialog({ item, command: "restore" })}
+                                            variant="outline"
+                                            size="sm"
                                         >Restore</Button>}
                                     </div>
                                 </div>
                                 {item.retirementReason && (
-                                    <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                                    <p className="mt-3 rounded-lg bg-critical px-3 py-2 text-xs text-critical-foreground">
                                         Retired: {item.retirementReason}
                                     </p>
                                 )}
@@ -678,37 +687,23 @@ export function PackageManagement() {
                         </article>
                     ))}
                     {shown.length === 0 && (
-                        <div className="col-span-full rounded-2xl border border-dashed bg-white py-16 text-center">
-                            <Globe2 className="mx-auto size-9 text-slate-300" />
-                            <p className="mt-3 font-semibold">
-                                No packages found
-                            </p>
-                            <p className="mt-1 text-sm text-slate-500">
-                                Change the location filters or create a package.
-                            </p>
-                        </div>
+                        <EmptyState
+                            className="col-span-full"
+                            kind={items.length ? "no-results" : "no-records"}
+                            title={items.length ? "No matching packages" : "No packages yet"}
+                            description={items.length ? "Change or clear the filters to see more packages." : "Create a draft package to begin building the catalogue."}
+                            action={items.length ? <Button variant="outline" onClick={clearFilters}>Clear filters</Button> : <Button onClick={() => setEditing("new")}><Plus />New package</Button>}
+                        />
                     )}
                 </section>
             </div>
-            {editing && (
-                <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/55 pt-100">
-                    <div className="my-4 w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl">
-                        <div className="flex justify-between border-b px-6 py-5">
-                            <div>
-                                <h2 className="text-lg font-bold">
-                                    {editing === "new"
-                                        ? "Create package"
-                                        : "Edit package"}
-                                </h2>
-                                <p className="text-sm text-slate-500">
-                                    Add pricing, duration, and destination
-                                    details.
-                                </p>
-                            </div>
-                            <Button onClick={() => setEditing(null)}>
-                                <X className="size-5" />
-                            </Button>
-                        </div>
+            <SideSheet
+                open={Boolean(editing)}
+                onOpenChange={(open) => !open && setEditing(null)}
+                title={editing === "new" ? "Create package" : "Edit package"}
+                description="Add pricing, duration, and destination details. Publication is managed separately."
+            >
+                {editing && (
                         <PackageForm
                             item={editing === "new" ? null : editing}
                             onClose={() => setEditing(null)}
@@ -723,9 +718,32 @@ export function PackageManagement() {
                                 setEditing(null);
                             }}
                         />
-                    </div>
-                </div>
-            )}
+                )}
+            </SideSheet>
+            <CommandDialog
+                open={Boolean(lifecycleDialog)}
+                onOpenChange={(open) => !open && setLifecycleDialog(null)}
+                title={lifecycleDialog?.command === "restore" ? "Restore package" : "Retire package"}
+                description={lifecycleDialog?.command === "restore"
+                    ? `Restore “${lifecycleDialog.item.name}” to draft? It will remain hidden until it is published again.`
+                    : `Retire “${lifecycleDialog?.item.name ?? "this package"}”? It will be removed from the public catalogue.`}
+                currentState={lifecycleDialog?.item.status}
+                targetState={lifecycleDialog?.command === "restore" ? "draft" : "retired"}
+                consequences={lifecycleDialog?.command === "restore"
+                    ? ["The package returns to draft.", "A separate publish command is required before customers can see it."]
+                    : ["The package is removed from public results.", "Existing history is retained and the change is audited."]}
+                input={{
+                    label: "Reason",
+                    placeholder: lifecycleDialog?.command === "restore" ? "Why is this package being restored?" : "Why is this package being retired?",
+                    required: true,
+                    minimumLength: 2,
+                }}
+                confirmLabel={lifecycleDialog?.command === "restore" ? "Restore to draft" : "Retire package"}
+                destructive={lifecycleDialog?.command === "retire"}
+                onConfirm={(reason) => lifecycleDialog
+                    ? runLifecycle(lifecycleDialog.item, lifecycleDialog.command, reason)
+                    : Promise.resolve({ ok: false, error: "No package is selected." })}
+            />
         </main>
     );
 }

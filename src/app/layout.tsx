@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Geist_Mono, Raleway } from "next/font/google";
 import { TravelChatbot } from "@/components/travel-chatbot";
 import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
 
 const raleway = Raleway({
@@ -27,11 +28,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${raleway.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-slate-50">
-        {children}
-        <Toaster richColors position="top-right" />
-        <Suspense fallback={null}>
-          <TravelChatbot />
-        </Suspense>
+        <TooltipProvider delay={400}>
+          {children}
+          <Toaster richColors position="top-right" />
+          <Suspense fallback={null}>
+            <TravelChatbot />
+          </Suspense>
+        </TooltipProvider>
       </body>
     </html>
   );

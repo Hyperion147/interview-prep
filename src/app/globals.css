@@ -15,6 +15,20 @@
     --color-sidebar-primary: var(--sidebar-primary);
     --color-sidebar-foreground: var(--sidebar-foreground);
     --color-sidebar: var(--sidebar);
+    --color-success-foreground: var(--success-foreground);
+    --color-success: var(--success);
+    --color-warning-foreground: var(--warning-foreground);
+    --color-warning: var(--warning);
+    --color-information-foreground: var(--information-foreground);
+    --color-information: var(--information);
+    --color-critical-foreground: var(--critical-foreground);
+    --color-critical: var(--critical);
+    --color-inactive-foreground: var(--inactive-foreground);
+    --color-inactive: var(--inactive);
+    --color-ai-foreground: var(--ai-foreground);
+    --color-ai: var(--ai);
+    --color-selected-foreground: var(--selected-foreground);
+    --color-selected: var(--selected);
     --color-chart-5: var(--chart-5);
     --color-chart-4: var(--chart-4);
     --color-chart-3: var(--chart-3);
@@ -93,6 +107,20 @@
     --sidebar-accent-foreground: oklch(0.205 0 0);
     --sidebar-border: oklch(0.922 0 0);
     --sidebar-ring: oklch(0.708 0 0);
+    --success: oklch(0.96 0.04 155);
+    --success-foreground: oklch(0.36 0.12 155);
+    --warning: oklch(0.97 0.05 85);
+    --warning-foreground: oklch(0.42 0.1 70);
+    --information: oklch(0.96 0.035 250);
+    --information-foreground: oklch(0.4 0.13 255);
+    --critical: oklch(0.96 0.04 25);
+    --critical-foreground: oklch(0.45 0.16 25);
+    --inactive: oklch(0.96 0 0);
+    --inactive-foreground: oklch(0.45 0 0);
+    --ai: oklch(0.96 0.04 295);
+    --ai-foreground: oklch(0.42 0.13 295);
+    --selected: oklch(0.96 0.035 275);
+    --selected-foreground: oklch(0.38 0.14 275);
 }
 
 .dark {
@@ -127,6 +155,20 @@
     --sidebar-accent-foreground: oklch(0.985 0 0);
     --sidebar-border: oklch(1 0 0 / 10%);
     --sidebar-ring: oklch(0.556 0 0);
+    --success: oklch(0.31 0.06 155);
+    --success-foreground: oklch(0.86 0.09 155);
+    --warning: oklch(0.31 0.055 75);
+    --warning-foreground: oklch(0.88 0.1 85);
+    --information: oklch(0.31 0.055 255);
+    --information-foreground: oklch(0.86 0.08 250);
+    --critical: oklch(0.31 0.065 25);
+    --critical-foreground: oklch(0.86 0.09 25);
+    --inactive: oklch(0.27 0 0);
+    --inactive-foreground: oklch(0.75 0 0);
+    --ai: oklch(0.31 0.06 295);
+    --ai-foreground: oklch(0.86 0.08 295);
+    --selected: oklch(0.31 0.055 275);
+    --selected-foreground: oklch(0.86 0.08 275);
 }
 
 @layer base {
@@ -143,7 +185,22 @@
 
 .crm-workspace {
     font-family: ui-sans-serif, system-ui, sans-serif;
-    --primary: #4338ca;
-    --primary-foreground: #fff;
-    --ring: #818cf8;
+    --primary: oklch(0.51 0.23 277);
+    --primary-foreground: oklch(0.99 0 0);
+    --ring: oklch(0.67 0.17 277);
+    --accent: oklch(0.96 0.025 277);
+    --accent-foreground: oklch(0.38 0.16 277);
+    font-size: 0.875rem;
+    line-height: 1.5rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .crm-workspace *,
+    .crm-workspace *::before,
+    .crm-workspace *::after {
+        scroll-behavior: auto !important;
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+    }
 }
