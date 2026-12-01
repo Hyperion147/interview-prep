@@ -322,3 +322,68 @@ Automated DOM accessibility or keyboard assertions were not added because the re
 - authenticated route tests: 16/16 passed;
 - production build: passed, 37 pages generated;
 - whitespace check: passed.
+
+## 9. UI-02B application shell record
+
+Implemented on 1 December 2026 as the responsive administrative-shell slice. This record does not mark browser or keyboard acceptance complete.
+
+### Sidebar architecture
+
+The shell uses the compatible shadcn `base-nova` Sidebar registry implementation and its existing Base UI Sheet, Tooltip, Button, Separator, and Skeleton dependencies. The registry added `src/components/ui/sidebar.tsx` and `src/hooks/use-mobile.ts`; it did not overwrite customized UI-02A primitives or add a package. The generated mobile hook was adapted to `useSyncExternalStore` so server rendering has a deterministic non-mobile snapshot and the project’s React lint policy is satisfied. `SidebarInset` renders a neutral `div` instead of another `main` landmark because existing route workspaces already own their primary `main` element.
+
+Desktop width is `14rem` expanded and `3.25rem` icon-collapsed. The SidebarProvider stores only the presentation preference in the `sidebar_state` SameSite cookie for seven days. The server layout reads that preference to avoid an expanded-to-collapsed layout jump. Mobile Sheet state remains independent and is never persisted. `Ctrl/Cmd+B`, the header trigger, and the rail toggle the desktop state.
+
+### Navigation configuration and permissions
+
+`src/lib/crm/admin-navigation.ts` is the explicit route-label and grouping source:
+
+- Workspace: Overview, Inbox;
+- Sales: Leads, Follow-ups;
+- Operations: Trips, Travel parties (`/admin/clients`), Visas;
+- Catalogue: Packages;
+- Administration: Agents.
+
+The client receives only the role and permissions from the already-authenticated server layout. Filtering reuses `hasAnyStaffPermission`, including existing legacy grants; it does not grant access or replace route/API authorization. Empty groups are removed. Exact and nested matching activates the longest supported parent route, while unknown admin paths receive the safe `Workspace` header label. Pure tests cover permission filtering, empty groups, labels, nested matching, unknown routes, and supported account actions.
+
+### Responsive shell and account controls
+
+At 768 CSS px and above, the fixed sidebar supports expanded and icon-only states. Icon-only destinations retain accessible link names and display tooltips. Below 768 px, the same permission-filtered content renders in the Base UI Sheet with focus trapping, Escape dismissal, focus restoration, scroll locking, and close-on-navigation behavior supplied by the existing primitives. Desktop and mobile navigation are not rendered visibly at the same breakpoint.
+
+The 48px sticky workspace bar contains the sidebar trigger, an explicit current-module label, and the account menu. Trusted Supabase claim email is used as the account label when present; otherwise a role label is shown. The menu exposes only the supported customer-website link and local-session sign-out action. It does not expose staff IDs or invent profile/settings flows.
+
+### Content canvas, loading, and errors
+
+The shell canvas uses `min-width: 0`, clips page-level horizontal overflow, preserves route-owned contained scrolling, and does not impose a global maximum width or nested card. Existing pages continue to own their page padding and internal layouts. Direct `main` children receive a viewport-height floor accounting for the 48px bar. The inbox height likewise accounts for that bar so its existing operational scrolling remains contained.
+
+The shared admin loading frame remains inside the persistent shell and now uses full available width rather than the former dashboard maximum. Feature-specific loaders remain unchanged. `src/app/admin/error.tsx` uses the shared `ErrorState`, exposes retry and overview recovery, optionally displays only Next.js’s safe digest, and never renders exception messages or data.
+
+### Verification boundary
+
+Static verification covers TypeScript, ESLint, navigation unit tests, migration integrity, schema drift, and production compilation. The current environment did not provide `TEST_DATABASE_URL`, so PostgreSQL integration and authenticated-route suites could not be rerun without violating their production-database safety boundary. No authenticated browser session was available; therefore 320/768/1024/1440 reflow, Sheet focus behavior, collapsed tooltip interaction, account-menu interaction, zoom, and keyboard traversal remain manual acceptance items. UI-02B must remain pending manual acceptance until those checks are observed.
+
+## 10. UI-02A.1 visual correction record
+
+Implemented on 1 December 2026 after the original Packages proof failed manual visual acceptance. Status: **implementation correction completed; manual visual acceptance pending**.
+
+### Adoption discrepancies found
+
+- shared tokens existed, but `SelectField` forced a white surface instead of consuming `background`;
+- Packages stacked separate rounded summary, filter, count, and card surfaces, creating weak hierarchy and excessive containers;
+- record cards omitted their authoritative cover imagery and crowded every lifecycle command into the card footer;
+- filter Select triggers had no explicit accessible names, controls mixed 36px and 40px heights, and the result count was visually detached from its filters;
+- the editor presented all fields as one flat grid, mixed control geometry, and kept its action footer inside ordinary scrolling content;
+- legacy Dashboard, Leads, Follow-ups, Inbox, Travel parties, Visas, and Agents still contain feature-local slate/indigo/status colours and page containers. Those are documented migration debt, not safe candidates for a global search-and-replace.
+
+### Corrections
+
+`SelectField` now consumes `bg-background`, allowing public, CRM, light, and future dark scopes to remain authoritative. The public `.travel-home` teal identity and the scoped `.crm-workspace` accent remain unchanged.
+
+Packages now uses one restrained filter/results surface, explicit filter names, consistent 36px controls, integrated result counts, compact category totals, and a responsive one/two/three-column card grid. Cards use the existing package image URL with a fixed 16:9 ratio, semantic publication badge, 18/26 record title, 14/21 body copy, 12/18 metadata, neutral border/card tokens, and one accessible action menu. Retire/restore continue to use the existing structured command dialog, expected version, reason, audit effect, and payload.
+
+The editor retains the same draft and request contract but groups fields into Package details, Destination, Stay and catalogue estimate, and Media and inclusions. Labels use the 12/16 scale; section titles use 16/24; inputs/selects use a consistent height; text areas remain resizable; the desktop Sheet is widened to `max-w-2xl`; narrow screens retain full-width Sheet behavior; and the action row is sticky above the Sheet viewport edge. API validation errors remain in the form without clearing entered values.
+
+### Verification boundary and manual checklist
+
+The browser-access host remained unavailable, so no screenshots were captured and responsive behavior is not claimed as visually accepted. Review `/admin/packages` with authenticated synthetic/development data at 320, 375, 768, 1024, and 1440 CSS px. Verify header wrapping, filter stacking, count updates, one/two/three-column cards, 16:9 images, long titles/descriptions, action-menu reachability, create/edit Sheet scrolling, sticky actions, validation value preservation, command-dialog positioning, keyboard dismissal/focus return, and absence of page-level horizontal overflow.
+
+Remaining legacy feature styling must be corrected within UI-03/UI-04/UI-05/UI-07/UI-09 rather than by changing shared semantics underneath unreviewed workflows.

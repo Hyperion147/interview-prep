@@ -106,6 +106,7 @@ export default function Hero({
                                 src={src}
                                 alt={`Hero Background ${index + 1}`}
                                 fill
+                                sizes="100vw"
                                 className={`object-cover transition-opacity duration-1000 ease-in-out ${
                                     index === currentHeroIndex
                                         ? "opacity-60"

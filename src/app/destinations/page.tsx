@@ -110,6 +110,7 @@ function DestinationsContent() {
                                         src={destination.image}
                                         alt={destination.name}
                                         fill
+                                        sizes="(min-width: 1024px) 25vw, (min-width: 768px) 50vw, 100vw"
                                         className="object-cover transition-transform duration-1000 group-hover:scale-110 opacity-90 group-hover:opacity-100"
                                     />
                                     <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/90 opacity-80 transition-opacity duration-300 group-hover:opacity-90"></div>

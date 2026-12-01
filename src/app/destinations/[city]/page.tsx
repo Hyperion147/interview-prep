@@ -101,6 +101,7 @@ export default function DestinationPage({
                         src={destination.image}
                         alt={destination.name}
                         fill
+                        sizes="100vw"
                         className="hero-image object-cover opacity-60"
                         priority
                     />
@@ -206,6 +207,7 @@ export default function DestinationPage({
                                     src={attraction.image}
                                     alt={attraction.name}
                                     fill
+                                    sizes="(min-width: 1024px) 25vw, (min-width: 768px) 50vw, 100vw"
                                     className="object-cover transition-transform duration-700 group-hover:scale-110"
                                 />
                                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent opacity-80" />

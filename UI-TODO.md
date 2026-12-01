@@ -1,6 +1,6 @@
 # TravelDesk UI implementation roadmap
 
-> Status updated 1 December 2026. UI-01 and the bounded UI-02A proof are complete; later slices remain unimplemented. No item is complete merely because a related API or page exists. Backend dependencies refer to the existing `TODO.md` roadmap.
+> Status updated 1 December 2026. UI-01 is complete. UI-02A implementation correction is complete but manual visual acceptance remains pending; UI-02B is preserved as implemented with its separate interaction acceptance gate. Later slices remain unimplemented. No item is complete merely because a related API or page exists. Backend dependencies refer to the existing `TODO.md` roadmap.
 
 ## Priority model
 
@@ -25,7 +25,7 @@ Acceptance:
 
 **Priority:** P0. **Dependency:** existing permission registry and auth layout only.
 
-### UI-02A: tokens and primitives — complete, pending manual visual sign-off
+### UI-02A: tokens and primitives — implementation correction completed; manual visual acceptance pending
 
 - Normalize CRM typography, spacing, surfaces, borders, radii, semantic colours, and focus states.
 - Add shared `WorkspaceHeader`, `StatusBadge`, `EmptyState`, `ErrorState`, `LoadingRows`, `CommandDialog`, `SideSheet`, and `ActivityTimeline` primitives using the existing stack.
@@ -48,7 +48,18 @@ Implemented:
 
 Verification: migrations/drift, TypeScript, ESLint, 58 unit/policy tests, 24 PostgreSQL integration tests, 16 authenticated-route tests, production build, and whitespace checks passed. No database, API, permission, or domain-service change was made. Manual browser visual/keyboard review remains open because browser access was unavailable and no component/browser harness exists.
 
-### UI-02B: responsive shell
+UI-02A.1 correction implemented:
+
+- removed the hardcoded white Select surface in favor of the scoped background token;
+- consolidated Packages summary/filter/count hierarchy into one compact operational surface;
+- added responsive image-led package cards, semantic status placement, approved typography scales, and a single action menu;
+- grouped the existing editor fields into meaningful sections with consistent controls, a wider desktop Sheet, resizable text areas, sticky actions, and preserved validation values;
+- retained retire/restore command behavior, expected versions, reasons, permissions, and API contracts;
+- documented—not broadly rewritten—the extensive feature-local colours and containers remaining in legacy admin pages.
+
+Browser access remained unavailable. Manual review is required at `/admin/packages` at 320, 375, 768, 1024, and 1440 CSS px, including keyboard/focus behavior, long content, action menus, Sheet scrolling, validation preservation, dialog placement, and horizontal overflow. Do not mark UI-02A accepted until the maintainer approves the rendered result.
+
+### UI-02B: responsive shell — implemented, pending manual interaction sign-off
 
 - Replace horizontal mobile admin navigation with an accessible sheet/menu.
 - Preserve permission-filtered groups, current route, customer-site link, and sign-out.
@@ -60,6 +71,18 @@ Acceptance:
 - At 320, 768, 1024, and 1440 CSS px there is no page-level horizontal overflow.
 - Hidden routes remain inaccessible and absent from navigation.
 - Auth/session loading does not reintroduce prerender instability.
+
+Implemented:
+
+- compatible `base-nova` shadcn Sidebar foundation with 224px expanded and 52px icon-collapsed desktop states;
+- cookie-backed desktop preference with deterministic server initialization and independent mobile state;
+- Base UI Sheet-backed mobile navigation with the same permission-filtered groups;
+- explicit Workspace, Sales, Operations, Catalogue, and Administration information architecture using only supported routes;
+- nested active-route matching, safe unknown-route label, compact sticky workspace bar, customer-site link, trusted account context, and sign-out;
+- flexible `min-width: 0` content canvas, header-aware inbox height, shared full-width loading geometry, and safe admin error boundary;
+- pure navigation tests covering filtering, empty groups, labels, nested routes, unknown paths, and account actions.
+
+Static verification passed TypeScript, ESLint, 63 unit/policy/navigation tests, migration verification, schema drift, production build, and whitespace checks. PostgreSQL integration and authenticated-route suites were not rerun because `TEST_DATABASE_URL` was absent and their runners correctly refused production fallback. Authenticated browser interaction was unavailable, so the keyboard, focus restoration, tooltip, dropdown, 320/768/1024/1440 reflow, zoom, and overflow criteria remain pending manual acceptance. No schema, API, domain, authentication, or permission-policy change was introduced.
 
 ## UI-03 — Operational dashboard
 
@@ -257,8 +280,8 @@ Acceptance:
 ## Recommended sequence
 
 1. UI-02A shared tokens/state/command primitives. **Implemented; manual visual sign-off pending.**
-2. UI-02B responsive shell, route loading/error frames. **Next.**
-3. UI-04 lead list/detail and command dialogs as the first business proof.
+2. UI-02B responsive shell, route loading/error frames. **Implemented; manual interaction sign-off pending.**
+3. UI-04A lead list/detail as the next independently implementable business proof.
 4. UI-05 inbox responsiveness and message-state clarity.
 5. UI-03 action-oriented dashboard using the improved destinations.
 6. UI-07 visa/travel-party workspaces.
@@ -272,16 +295,16 @@ Acceptance:
 
 ## Exact next independently implementable task
 
-**UI-02B — responsive admin shell and route-state frames.** Stop after the shell; do not migrate Leads or another business workspace in the same slice.
+**UI-04A — lead list/detail workspace.** Stop after the URL-backed list/detail foundation; lifecycle-dialog migration remains UI-04B and follow-up queue redesign remains UI-04C.
 
 Scope:
 
-- compose the current permission-filtered navigation into a desktop sidebar and Base UI Sheet-backed mobile menu;
-- preserve every existing route, auth guard, permission filter, account control, customer-site link, and sign-out action;
-- add a consistent admin top bar/current-location region and content canvas compatible with full-width list/detail workspaces;
-- provide shared admin loading and error frames using the UI-02A primitives;
-- ensure navigation groups disappear when they contain no permitted destination;
-- verify keyboard open/close/focus return, active-route announcement, 320/768/1024/1440 reflow, reduced motion, and no page-level overflow;
-- add browser/component test infrastructure only if it can be introduced narrowly and safely; otherwise record manual verification evidence.
+- preserve existing lead CRUD, lifecycle commands, permissions, AI/WhatsApp behavior, expected versions, and API contracts;
+- move search, filters, and selected lead into stable URL state with reload/back/forward continuity;
+- present a compact lead list beside a selected-record detail workspace using only currently authoritative fields;
+- show stage, contact/destination, next supported follow-up, permission-gated estimate data, and the next valid existing command;
+- link existing conversation, follow-up, temporary trip, travel-party/visa, and activity context only where current authorized contracts expose it;
+- provide loading, no-records, no-results, error, permission-limited, and stale-selection states using UI-02A components;
+- verify responsive staged list/detail behavior without changing the newly established application shell.
 
-Out of scope: dashboard redesign, lead migration, global search, command palette, notifications, route changes, auth redesign, permission changes, or new business workflows.
+Out of scope: lifecycle command-dialog redesign (UI-04B), follow-up queue redesign (UI-04C), assignment/SLA, Customer 360, global search, schema/API/domain changes, or unsupported related-record projections.

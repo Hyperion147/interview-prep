@@ -14,7 +14,7 @@ export function AdminSkeleton({
         <div
             role="status"
             className={
-                embedded ? "" : "mx-auto max-w-[96rem] space-y-5 p-5 sm:p-7"
+                embedded ? "" : "space-y-5 p-4 sm:p-6 lg:p-7"
             }
         >
             <span className="sr-only">{label}</span>

@@ -34,7 +34,7 @@ export function SelectField({
         >
             <SelectTrigger
                 aria-label={ariaLabel}
-                className={cn("w-full bg-white", className)}
+                className={cn("w-full bg-background", className)}
                 size={size}
             >
                 <SelectValue placeholder={placeholder} />

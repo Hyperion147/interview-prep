@@ -2,13 +2,20 @@
 import { CommandDialog, type CommandDialogResult } from "@/components/shared/command-dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
-import { LoadingRows } from "@/components/shared/loading-rows";
 import { SideSheet } from "@/components/shared/side-sheet";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { WorkspaceHeader } from "@/components/shared/workspace-header";
 import { Badge } from "@/components/ui/badge";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 
 import { adminRequest as fetch } from "@/lib/crm/admin-request";
@@ -18,6 +25,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
     CalendarDays,
     MapPin,
+    MoreHorizontal,
     Pencil,
     Plus,
     Search,
@@ -78,7 +86,7 @@ function Field({
     children: React.ReactNode;
 }) {
     return (
-        <label>
+        <label className="block min-w-0">
             <span className="mb-1.5 block text-xs font-semibold leading-4 text-foreground">
                 {label}
             </span>
@@ -135,9 +143,11 @@ function PackageForm({
         }
     }
     return (
-        <form onSubmit={submit}>
-            <div className="grid gap-4 p-5 sm:grid-cols-2">
-                <div className="sm:col-span-2">
+        <form onSubmit={submit} className="min-w-0">
+            <div className="space-y-7 px-4 py-5 sm:px-6">
+                <fieldset className="grid min-w-0 gap-4 sm:grid-cols-2">
+                    <legend className="col-span-full mb-1 text-base font-semibold leading-6 text-foreground">Package details</legend>
+                    <div className="sm:col-span-2">
                     <Field label="Package name">
                         <Input
                             className={input}
@@ -147,10 +157,11 @@ function PackageForm({
                             placeholder="e.g. Himalayan Adventure"
                         />
                     </Field>
-                </div>
-                <Field label="Category">
+                    </div>
+                    <Field label="Category">
                     <SelectField
-                        className="h-10 capitalize"
+                        className="h-9 capitalize"
+                        ariaLabel="Package category"
                         value={draft.category}
                         onValueChange={(value) => {
                             const category = value as PackageCategory;
@@ -167,8 +178,22 @@ function PackageForm({
                             label: value,
                         }))}
                     />
-                </Field>
-                <Field label="Country">
+                    </Field>
+                    <div className="sm:col-span-2">
+                        <Field label="Description">
+                            <Textarea
+                                className="min-h-28 resize-y"
+                                required
+                                value={draft.description}
+                                onChange={(e) => set("description", e.target.value)}
+                            />
+                        </Field>
+                    </div>
+                </fieldset>
+
+                <fieldset className="grid min-w-0 gap-4 border-t pt-6 sm:grid-cols-2">
+                    <legend className="col-span-full mb-1 text-base font-semibold leading-6 text-foreground">Destination</legend>
+                    <Field label="Country">
                     <Input
                         className={input}
                         required
@@ -176,24 +201,24 @@ function PackageForm({
                         value={draft.country}
                         onChange={(e) => set("country", e.target.value)}
                     />
-                </Field>
-                <Field label="State / region">
+                    </Field>
+                    <Field label="State / region">
                     <Input
                         className={input}
                         required
                         value={draft.state}
                         onChange={(e) => set("state", e.target.value)}
                     />
-                </Field>
-                <Field label="City">
+                    </Field>
+                    <Field label="City">
                     <Input
                         className={input}
                         required
                         value={draft.city}
                         onChange={(e) => set("city", e.target.value)}
                     />
-                </Field>
-                <Field label="Display region">
+                    </Field>
+                    <Field label="Display region">
                     <Input
                         className={input}
                         required
@@ -201,8 +226,8 @@ function PackageForm({
                         onChange={(e) => set("region", e.target.value)}
                         placeholder="e.g. North India"
                     />
-                </Field>
-                <Field label="Location label">
+                    </Field>
+                    <Field label="Location label">
                     <Input
                         className={input}
                         required
@@ -210,27 +235,20 @@ function PackageForm({
                         onChange={(e) => set("locationLabel", e.target.value)}
                         placeholder="e.g. Srinagar & Gulmarg"
                     />
-                </Field>
-                <div className="sm:col-span-2">
-                    <Field label="Cover image URL">
-                        <Input
-                            className={input}
-                            type="url"
-                            required
-                            value={draft.imageUrl}
-                            onChange={(e) => set("imageUrl", e.target.value)}
-                        />
                     </Field>
-                </div>
-                <Field label="Hotel / accommodation">
+                </fieldset>
+
+                <fieldset className="grid min-w-0 gap-4 border-t pt-6 sm:grid-cols-2">
+                    <legend className="col-span-full mb-1 text-base font-semibold leading-6 text-foreground">Stay and catalogue estimate</legend>
+                    <Field label="Hotel / accommodation">
                     <Input
                         className={input}
                         required
                         value={draft.hotel}
                         onChange={(e) => set("hotel", e.target.value)}
                     />
-                </Field>
-                <Field label="Rating">
+                    </Field>
+                    <Field label="Rating">
                     <Input
                         className={input}
                         type="number"
@@ -241,8 +259,8 @@ function PackageForm({
                         value={draft.rating}
                         onChange={(e) => set("rating", Number(e.target.value))}
                     />
-                </Field>
-                <Field label="Price per person (₹)">
+                    </Field>
+                    <Field label="Price per person (₹)">
                     <Input
                         className={input}
                         type="number"
@@ -251,8 +269,8 @@ function PackageForm({
                         value={draft.price}
                         onChange={(e) => set("price", Number(e.target.value))}
                     />
-                </Field>
-                <Field label="Days">
+                    </Field>
+                    <Field label="Days">
                     <Input
                         className={input}
                         type="number"
@@ -263,8 +281,8 @@ function PackageForm({
                             set("durationDays", Number(e.target.value))
                         }
                     />
-                </Field>
-                <Field label="Nights">
+                    </Field>
+                    <Field label="Nights">
                     <Input
                         className={input}
                         type="number"
@@ -275,11 +293,23 @@ function PackageForm({
                             set("durationNights", Number(e.target.value))
                         }
                     />
-                </Field>
-                <div className="sm:col-span-2">
+                    </Field>
+                </fieldset>
+
+                <fieldset className="grid min-w-0 gap-4 border-t pt-6">
+                    <legend className="mb-1 text-base font-semibold leading-6 text-foreground">Media and inclusions</legend>
+                    <Field label="Cover image URL">
+                        <Input
+                            className={input}
+                            type="url"
+                            required
+                            value={draft.imageUrl}
+                            onChange={(e) => set("imageUrl", e.target.value)}
+                        />
+                    </Field>
                     <Field label="Features (comma separated)">
                         <Textarea
-                            className={`${input} h-20 py-2`}
+                            className="min-h-24 resize-y"
                             value={draft.features.join(", ")}
                             onChange={(e) =>
                                 set(
@@ -293,24 +323,14 @@ function PackageForm({
                             placeholder="Breakfast, Guided tours, Airport transfer"
                         />
                     </Field>
-                </div>
-                <div className="sm:col-span-2">
-                    <Field label="Description">
-                        <Textarea
-                            className={`${input} h-24 py-2`}
-                            required
-                            value={draft.description}
-                            onChange={(e) => set("description", e.target.value)}
-                        />
-                    </Field>
-                </div>
+                </fieldset>
             </div>
             {error && (
-                <p role="alert" className="mx-5 mb-4 rounded-lg bg-critical px-3 py-2 text-sm text-critical-foreground">
+                <p role="alert" className="mx-4 mb-4 rounded-md border border-critical/30 bg-critical px-3 py-2 text-sm text-critical-foreground sm:mx-6">
                     {error}
                 </p>
             )}
-            <div className="flex justify-end gap-3 border-t bg-muted/40 px-5 py-4">
+            <div className="sticky bottom-0 flex justify-end gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur sm:px-6">
                 <Button type="button" onClick={onClose} variant="outline">
                     Cancel
                 </Button>
@@ -435,9 +455,19 @@ export function PackageManagement() {
                     title="Package catalogue"
                     description="Create and manage the travel experiences published to customers."
                 />
-                <div className="p-4 sm:p-6 lg:p-7">
-                    <div className="overflow-hidden rounded-xl border bg-background">
-                        <LoadingRows count={6} label="Loading packages" />
+                <div className="p-4 sm:p-6 lg:p-7" role="status" aria-label="Loading packages">
+                    <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3" aria-hidden="true">
+                        {Array.from({ length: 6 }, (_, index) => (
+                            <div className="overflow-hidden rounded-lg border bg-card" key={index}>
+                                <Skeleton className="aspect-[16/9] w-full rounded-none" />
+                                <div className="space-y-3 p-4">
+                                    <Skeleton className="h-4 w-20" />
+                                    <Skeleton className="h-6 w-2/3" />
+                                    <Skeleton className="h-10 w-full" />
+                                    <Skeleton className="h-8 w-1/2" />
+                                </div>
+                            </div>
+                        ))}
                     </div>
                 </div>
             </main>
@@ -513,21 +543,21 @@ export function PackageManagement() {
                     </Button>
                 }
             />
-            <div className="space-y-5 p-4 sm:p-6 lg:p-7">
-                <section aria-label="Package summary" className="grid overflow-hidden rounded-xl border bg-background sm:grid-cols-3">
-                    {[
-                        ["Total packages", items.length],
-                        ["Domestic", items.filter((x) => x.category === "domestic").length],
-                        ["International", items.filter((x) => x.category === "international").length],
-                    ].map(([label, value], index) => (
-                        <div className={`px-4 py-3 ${index ? "border-t sm:border-l sm:border-t-0" : ""}`} key={label}>
-                            <p className="text-xs font-medium text-muted-foreground">{label}</p>
-                            <p className="mt-0.5 text-lg font-semibold tabular-nums">{value}</p>
+            <div className="space-y-4 p-4 sm:p-6 lg:p-7">
+                <section aria-label="Package filters" className="rounded-lg border bg-card">
+                    <div className="flex flex-col gap-3 border-b px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+                        <div>
+                            <h2 className="text-base font-semibold leading-6">Catalogue records</h2>
+                            <p className="text-xs leading-[1.125rem] text-muted-foreground" aria-live="polite">
+                                Showing {shown.length} of {items.length} packages
+                            </p>
                         </div>
-                    ))}
-                </section>
-                <section aria-label="Package filters" className="rounded-xl border bg-background p-3">
-                    <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(240px,2fr)_repeat(4,minmax(130px,1fr))]">
+                        <div className="flex flex-wrap gap-1.5 text-xs">
+                            <Badge variant="neutral">{items.filter((x) => x.category === "domestic").length} domestic</Badge>
+                            <Badge variant="neutral">{items.filter((x) => x.category === "international").length} international</Badge>
+                        </div>
+                    </div>
+                    <div className="grid gap-2 p-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-[minmax(240px,2fr)_repeat(4,minmax(130px,1fr))]">
                         <div className="relative">
                             <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                             <Input
@@ -540,6 +570,7 @@ export function PackageManagement() {
                         </div>
                         <SelectField
                             className="h-9 capitalize"
+                            ariaLabel="Filter by category"
                             value={category}
                             onValueChange={(value) =>
                                 resetLocation(value as PackageCategory | "all")
@@ -554,6 +585,7 @@ export function PackageManagement() {
                         />
                         <SelectField
                             className="h-9"
+                            ariaLabel="Filter by country"
                             value={country}
                             onValueChange={(value) => {
                                 setCountry(value);
@@ -570,6 +602,7 @@ export function PackageManagement() {
                         />
                         <SelectField
                             className="h-9"
+                            ariaLabel="Filter by state"
                             value={state}
                             onValueChange={(value) => {
                                 setState(value);
@@ -585,6 +618,7 @@ export function PackageManagement() {
                         />
                         <SelectField
                             className="h-9"
+                            ariaLabel="Filter by city"
                             value={city}
                             onValueChange={setCity}
                             options={[
@@ -596,31 +630,62 @@ export function PackageManagement() {
                             ]}
                         />
                     </div>
-                </section>
-                <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-                    <p aria-live="polite">Showing {shown.length} of {items.length} packages</p>
                     {(search || category !== "all" || country !== "all" || state !== "all" || city !== "all") && (
-                        <Button variant="ghost" size="sm" onClick={clearFilters}>Clear filters</Button>
+                        <div className="flex justify-end border-t px-3 py-2 sm:px-4">
+                            <Button variant="ghost" size="sm" onClick={clearFilters}>Clear filters</Button>
+                        </div>
                     )}
-                </div>
-                <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                </section>
+                <section className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
                     {shown.map((item) => (
                         <article
                             key={item.id}
-                            className="flex min-w-0 flex-col rounded-xl border bg-background"
+                            className="flex min-w-0 flex-col overflow-hidden rounded-lg border bg-card"
                         >
-                            <div className="flex flex-1 flex-col p-4">
-                                <div className="flex items-start justify-between gap-3">
-                                    <div className="min-w-0">
-                                        <Badge variant={item.category === "domestic" ? "neutral" : "information"} className="capitalize">
-                                            {item.category}
-                                        </Badge>
-                                        <h2 className="mt-2 truncate text-base font-semibold leading-6">
-                                            {item.name}
-                                        </h2>
-                                    </div>
+                            <div className="relative aspect-[16/9] overflow-hidden bg-muted">
+                                {/* User-managed package URLs are not restricted to Next Image host patterns. */}
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                    src={item.imageUrl}
+                                    alt=""
+                                    className="size-full object-cover"
+                                />
+                                <div className="absolute inset-x-2 top-2 flex items-start justify-between gap-2">
                                     <StatusBadge domain="publication" value={item.status} />
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger
+                                            nativeButton
+                                            render={<Button variant="secondary" size="icon-sm" aria-label={`Actions for ${item.name}`} className="bg-background/95 shadow-sm" />}
+                                        >
+                                            <MoreHorizontal />
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent align="end" className="w-40">
+                                            {item.status !== "retired" && (
+                                                <DropdownMenuItem onClick={() => setEditing(item)}>
+                                                    <Pencil /> Edit
+                                                </DropdownMenuItem>
+                                            )}
+                                            {(item.status === "draft" || item.status === "inactive") && (
+                                                <DropdownMenuItem onClick={() => void runLifecycle(item, "publish")}>Publish</DropdownMenuItem>
+                                            )}
+                                            {item.status === "active" && (
+                                                <DropdownMenuItem onClick={() => void runLifecycle(item, "unpublish")}>Unpublish</DropdownMenuItem>
+                                            )}
+                                            {item.status !== "retired" ? (
+                                                <>
+                                                    <DropdownMenuSeparator />
+                                                    <DropdownMenuItem variant="destructive" onClick={() => setLifecycleDialog({ item, command: "retire" })}>Retire</DropdownMenuItem>
+                                                </>
+                                            ) : (
+                                                <DropdownMenuItem onClick={() => setLifecycleDialog({ item, command: "restore" })}>Restore to draft</DropdownMenuItem>
+                                            )}
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
                                 </div>
+                            </div>
+                            <div className="flex flex-1 flex-col p-4">
+                                <Badge variant={item.category === "domestic" ? "neutral" : "information"} className="w-fit capitalize">{item.category}</Badge>
+                                <h2 className="mt-2 line-clamp-2 text-lg font-semibold leading-[1.625rem]">{item.name}</h2>
                                 <p className="mt-2 line-clamp-2 text-sm leading-[1.3125rem] text-muted-foreground">
                                     {item.description}
                                 </p>
@@ -636,7 +701,7 @@ export function PackageManagement() {
                                         {item.durationNights} nights
                                     </p>
                                 </div>
-                                <div className="mt-auto flex flex-wrap items-end justify-between gap-3 border-t pt-3">
+                                <div className="mt-auto border-t pt-3">
                                     <div>
                                         <p className="text-xs text-muted-foreground">
                                             Catalogue estimate · per person
@@ -645,37 +710,6 @@ export function PackageManagement() {
                                             ₹
                                             {item.price.toLocaleString("en-IN")}
                                         </p>
-                                    </div>
-                                    <div className="flex flex-wrap justify-end gap-1">
-                                        {item.status !== "retired" && <Button
-                                            aria-label={`Edit ${item.name}`}
-                                            onClick={() => setEditing(item)}
-                                            variant="ghost"
-                                            size="icon-sm"
-                                        >
-                                            <Pencil className="size-4" />
-                                        </Button>}
-                                        {(item.status === "draft" || item.status === "inactive") && <Button
-                                            onClick={() => void runLifecycle(item, "publish")}
-                                            variant="outline"
-                                            size="sm"
-                                        >Publish</Button>}
-                                        {item.status === "active" && <Button
-                                            onClick={() => void runLifecycle(item, "unpublish")}
-                                            variant="outline"
-                                            size="sm"
-                                        >Unpublish</Button>}
-                                        {item.status !== "retired" && <Button
-                                            onClick={() => setLifecycleDialog({ item, command: "retire" })}
-                                            variant="ghost"
-                                            size="sm"
-                                            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                        >Retire</Button>}
-                                        {item.status === "retired" && <Button
-                                            onClick={() => setLifecycleDialog({ item, command: "restore" })}
-                                            variant="outline"
-                                            size="sm"
-                                        >Restore</Button>}
                                     </div>
                                 </div>
                                 {item.retirementReason && (
@@ -702,6 +736,7 @@ export function PackageManagement() {
                 onOpenChange={(open) => !open && setEditing(null)}
                 title={editing === "new" ? "Create package" : "Edit package"}
                 description="Add pricing, duration, and destination details. Publication is managed separately."
+                className="sm:max-w-2xl"
             >
                 {editing && (
                         <PackageForm

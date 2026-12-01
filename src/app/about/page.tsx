@@ -100,6 +100,7 @@ export default function About() {
             src="https://images.unsplash.com/photo-1529156069898-49953e39b3ac?q=80&w=1600"
             alt="Travel Team"
             fill
+            sizes="(min-width: 1280px) 1280px, (min-width: 768px) calc(100vw - 6rem), 1px"
             className="about-hero-img object-cover hidden md:block" // hiding on small screens if needed or keeping
           />
           <div className="absolute inset-0 bg-gradient-to-t from-background/80 via-transparent to-transparent" />

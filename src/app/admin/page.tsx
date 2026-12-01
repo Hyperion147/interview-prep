@@ -25,6 +25,8 @@ import { getStaffIdentity } from "@/lib/auth/authorization";
 import { dashboardResourceAccess } from "@/lib/auth/policy";
 import { summarizeLeadPipeline, summarizeOutstandingTasks } from "@/lib/dashboard-metrics";
 
+export const instant = false;
+
 const leadStatusOrder = [
     "new",
     "contacted",

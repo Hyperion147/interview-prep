@@ -11,6 +11,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { CopyTripsLink, TripActions } from "@/components/trip-actions";
 
+export const instant = false;
+
 export default function TripsPage() {
     return (
         <main className="mx-auto max-w-6xl space-y-6 p-6 sm:p-8">

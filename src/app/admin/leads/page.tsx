@@ -3,6 +3,8 @@ import { canAccess } from "@/lib/auth/authorization";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { LeadManager } from "./crud/lead-manager";
 
+export const instant = false;
+
 export default async function LeadsPage() {
   if (!(await canAccess(PERMISSIONS.leadsRead))) redirect("/admin");
   const [canWrite, canUseAi, canManageAutomation, canReadFinance] = await Promise.all([

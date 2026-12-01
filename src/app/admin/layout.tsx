@@ -1,10 +1,11 @@
-import { Suspense } from "react";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ShieldAlert } from "lucide-react";
-import { AdminSidebar } from "@/components/admin-sidebar";
+import { AdminSidebar, AdminWorkspaceBar } from "@/components/admin-sidebar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { getStaffIdentity } from "@/lib/auth/authorization";
 import { createClient } from "@/lib/supabase/server";
 import { hasSupabaseAuthConfig } from "@/lib/supabase/config";
@@ -51,19 +52,22 @@ export default async function AdminLayout({
         // login screen.
         redirect(authUserId ? "/portal" : "/auth/login?audience=staff");
     }
+    const sidebarOpen = (await cookies()).get("sidebar_state")?.value !== "false";
+    const shellIdentity = {
+        role: identity.role,
+        permissions: identity.permissions,
+        accountLabel:
+            typeof claims?.email === "string" && claims.email.trim()
+                ? claims.email
+                : `${identity.role} account`,
+    };
     return (
-        <div className="crm-workspace min-h-screen bg-slate-50 lg:grid lg:grid-cols-[14rem_minmax(0,1fr)]">
-            <Suspense
-                fallback={
-                    <div className="hidden border-r border-slate-200 bg-white lg:block" />
-                }
-            >
-                <AdminSidebar
-                    role={identity.role}
-                    permissions={identity.permissions}
-                />
-            </Suspense>
-            <div className="min-w-0">{children}</div>
-        </div>
+        <SidebarProvider defaultOpen={sidebarOpen} className="crm-workspace bg-muted/20">
+            <AdminSidebar identity={shellIdentity} />
+            <SidebarInset className="min-w-0 overflow-x-clip bg-muted/20">
+                <AdminWorkspaceBar identity={shellIdentity} />
+                <div className="min-h-0 min-w-0 flex-1 [&>main]:min-h-[calc(100svh-3rem)]">{children}</div>
+            </SidebarInset>
+        </SidebarProvider>
     );
 }

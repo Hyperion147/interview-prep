@@ -174,6 +174,7 @@ const Carousel = () => {
                                     src={dest.image}
                                     alt={dest.title}
                                     fill
+                                    sizes="(min-width: 768px) 60vw, 85vw"
                                     className="object-cover"
                                 />
                                 <div

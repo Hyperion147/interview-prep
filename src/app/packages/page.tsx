@@ -252,6 +252,7 @@ export default function Packages() {
                                             src={pkg.imageUrl}
                                             alt={pkg.name}
                                             fill
+                                            sizes="(min-width: 1024px) 20vw, (min-width: 768px) 40vw, 100vw"
                                             className="object-cover transition-transform duration-700"
                                         />
                                         <div className="absolute inset-0 bg-black/10 group-hover:bg-black/0 transition-colors duration-500" />
