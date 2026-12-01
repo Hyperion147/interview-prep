@@ -1,10 +1,10 @@
 "use client";
 import { CommandDialog, type CommandDialogResult } from "@/components/shared/command-dialog";
+import { AdminPage } from "@/components/shared/admin-page";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { SideSheet } from "@/components/shared/side-sheet";
 import { StatusBadge } from "@/components/shared/status-badge";
-import { WorkspaceHeader } from "@/components/shared/workspace-header";
 import { Badge } from "@/components/ui/badge";
 import {
     DropdownMenu,
@@ -449,13 +449,11 @@ export function PackageManagement() {
     }
     if (loading)
         return (
-            <main className="min-h-screen bg-background">
-                <WorkspaceHeader
-                    breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Packages" }]}
-                    title="Package catalogue"
+            <AdminPage
+                    title="Packages"
                     description="Create and manage the travel experiences published to customers."
-                />
-                <div className="p-4 sm:p-6 lg:p-7" role="status" aria-label="Loading packages">
+            >
+                <div role="status" aria-label="Loading packages">
                     <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3" aria-hidden="true">
                         {Array.from({ length: 6 }, (_, index) => (
                             <div className="overflow-hidden rounded-lg border bg-card" key={index}>
@@ -470,24 +468,22 @@ export function PackageManagement() {
                         ))}
                     </div>
                 </div>
-            </main>
+            </AdminPage>
         );
     if (loadError)
         return (
-            <main className="min-h-screen bg-background">
-                <WorkspaceHeader
-                    breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Packages" }]}
-                    title="Package catalogue"
+            <AdminPage
+                    title="Packages"
                     description="Create and manage the travel experiences published to customers."
-                />
-                <div className="grid min-h-[50vh] place-items-center p-6">
+            >
+                <div className="grid min-h-[50vh] place-items-center">
                     <ErrorState
                         title="Packages could not be loaded"
                         description={loadError}
                         onRetry={() => void load()}
                     />
                 </div>
-            </main>
+            </AdminPage>
         );
     async function runLifecycle(
         item: TravelPackage,
@@ -529,10 +525,8 @@ export function PackageManagement() {
     }
 
     return (
-        <main className="min-h-screen bg-background text-foreground">
-            <WorkspaceHeader
-                breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Packages" }]}
-                title="Package catalogue"
+        <AdminPage
+                title="Packages"
                 description="Create and manage the travel experiences published to customers. Prices are catalogue estimates, not live availability."
                 primaryAction={
                     <Button
@@ -542,16 +536,13 @@ export function PackageManagement() {
                         New package
                     </Button>
                 }
-            />
-            <div className="space-y-4 p-4 sm:p-6 lg:p-7">
+        >
+            <div className="space-y-4">
                 <section aria-label="Package filters" className="rounded-lg border bg-card">
                     <div className="flex flex-col gap-3 border-b px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
-                        <div>
-                            <h2 className="text-base font-semibold leading-6">Catalogue records</h2>
-                            <p className="text-xs leading-[1.125rem] text-muted-foreground" aria-live="polite">
-                                Showing {shown.length} of {items.length} packages
-                            </p>
-                        </div>
+                        <p className="text-xs leading-[1.125rem] text-muted-foreground" aria-live="polite">
+                            Showing {shown.length} of {items.length} packages
+                        </p>
                         <div className="flex flex-wrap gap-1.5 text-xs">
                             <Badge variant="neutral">{items.filter((x) => x.category === "domestic").length} domestic</Badge>
                             <Badge variant="neutral">{items.filter((x) => x.category === "international").length} international</Badge>
@@ -779,6 +770,6 @@ export function PackageManagement() {
                     ? runLifecycle(lifecycleDialog.item, lifecycleDialog.command, reason)
                     : Promise.resolve({ ok: false, error: "No package is selected." })}
             />
-        </main>
+        </AdminPage>
     );
 }

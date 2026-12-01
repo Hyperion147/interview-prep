@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { adminRequest } from "@/lib/crm/admin-request";
 import { Badge } from "@/components/ui/badge";
+import { AdminPage } from "@/components/shared/admin-page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
@@ -178,22 +179,13 @@ export function TravelersWorkspace({ canWrite, canReadDocuments, canWriteDocumen
         if (selected) await Promise.all([loadGroups(), loadDetail(selected)]);
     }
     return (
-        <main className="min-h-screen bg-slate-50/70 p-4 sm:p-6">
-            <div className="mb-5 flex flex-col justify-between gap-4 xl:flex-row xl:items-end">
-                <div>
-                    <p className="text-xs font-semibold uppercase tracking-[.16em] text-indigo-600">
-                        Customer operations
-                    </p>
-                    <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-950">
-                        Traveler profiles
-                    </h1>
-                    <p className="mt-1 text-sm text-slate-500">
-                        One relationship view for every party, passport,
-                        preference and document request.
-                    </p>
-                </div>
-                {canWrite && <CreateGroup onCreated={loadGroups} />}
-            </div>
+        <AdminPage
+            title="Travel parties"
+            description="One relationship view for every party, passport, preference and document request."
+            variant="workspace"
+            primaryAction={canWrite ? <CreateGroup onCreated={loadGroups} /> : undefined}
+            contentClassName="overflow-auto px-4 pb-4 pt-6 sm:pb-6"
+        >
             <div className="grid overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:grid-cols-[350px_minmax(0,1fr)]">
                 <section className="border-b border-slate-200 lg:border-r lg:border-b-0">
                     <div className="border-b p-3">
@@ -556,7 +548,7 @@ export function TravelersWorkspace({ canWrite, canReadDocuments, canWriteDocumen
                     )}
                 </section>
             </div>
-        </main>
+        </AdminPage>
     );
 }
 

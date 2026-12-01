@@ -353,9 +353,9 @@ export function InboxWorkspace() {
                     <>
                         <header className="flex items-center gap-3 border-b bg-white px-5 py-3">
                             <div className="flex-1">
-                                <h1 className="font-semibold">
+                                <h2 className="font-semibold">
                                     {active.fullName}
-                                </h1>
+                                </h2>
                                 <p className="text-xs text-slate-500">
                                     {active.phone} · {active.destination}
                                 </p>

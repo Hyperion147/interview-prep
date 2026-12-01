@@ -2,6 +2,7 @@ import { desc, eq, inArray, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AdminSkeleton } from "@/components/admin-skeleton";
+import { AdminPage } from "@/components/shared/admin-page";
 import { db } from "@/db";
 import { leads } from "@/db/schema/leads";
 import { tripWorkflow } from "@/db/schema/trip-workflow";
@@ -15,14 +16,10 @@ export const instant = false;
 
 export default function TripsPage() {
     return (
-        <main className="mx-auto max-w-6xl space-y-6 p-6 sm:p-8">
-            <header>
-                <h1 className="text-3xl font-semibold tracking-tight">Trips</h1>
-                <p className="mt-1 text-sm text-muted-foreground">
-                    Publish versioned proposals and confirm internal bookings.
-                    Supplier and payment verification remain separate.
-                </p>
-            </header>
+        <AdminPage
+            title="Trips"
+            description="Publish versioned proposals and confirm internal bookings. Supplier and payment verification remain separate."
+        >
             <Suspense
                 fallback={
                     <AdminSkeleton
@@ -34,7 +31,7 @@ export default function TripsPage() {
             >
                 <TripsContent />
             </Suspense>
-        </main>
+        </AdminPage>
     );
 }
 

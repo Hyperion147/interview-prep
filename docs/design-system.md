@@ -387,3 +387,31 @@ The editor retains the same draft and request contract but groups fields into Pa
 The browser-access host remained unavailable, so no screenshots were captured and responsive behavior is not claimed as visually accepted. Review `/admin/packages` with authenticated synthetic/development data at 320, 375, 768, 1024, and 1440 CSS px. Verify header wrapping, filter stacking, count updates, one/two/three-column cards, 16:9 images, long titles/descriptions, action-menu reachability, create/edit Sheet scrolling, sticky actions, validation value preservation, command-dialog positioning, keyboard dismissal/focus return, and absence of page-level horizontal overflow.
 
 Remaining legacy feature styling must be corrected within UI-03/UI-04/UI-05/UI-07/UI-09 rather than by changing shared semantics underneath unreviewed workflows.
+
+## 11. UI-02B global administrative layout enforcement
+
+Implemented on 1 December 2026. Global visual consistency remains pending manual viewport acceptance.
+
+### Ownership model
+
+1. `src/app/admin/layout.tsx` and `src/components/admin-sidebar.tsx` form **AdminShell**. They own authentication, permission-filtered navigation, the 48px global header, the only breadcrumb trail, account controls, responsive navigation, and the main viewport.
+2. `src/components/shared/admin-page.tsx` is **AdminPage**. It owns page title/description/actions, a consistent 16px horizontal gutter across standard and full-height layouts, 24px header/content and section rhythm, the standard 96rem content boundary, and explicit `standard`, `detail`, and `workspace` variants.
+3. Feature components own filters, tables, lists, record panels, forms, domain actions, and business state. They must not render another page breadcrumb, outer page title, viewport background, or independent page padding.
+
+`WorkspaceHeader` remains the shared page-heading composition inside AdminPage. It no longer owns breadcrumbs, outer borders, backgrounds, or padding. Its title is 24/32 semibold and description is 14/21. The shell breadcrumb uses the shadcn Breadcrumb primitive with sibling list items and safe explicit route labels.
+
+### Page variants and migrated routes
+
+| Variant | Routes | Central behavior |
+|---|---|---|
+| Standard | Overview, Leads, Follow-ups, Trips, Visa list, Packages, Agents | common content width, padding, title/action alignment, 24px vertical rhythm |
+| Record detail | Visa detail | standard boundary and typography with record-specific back action/status/content |
+| Full-height workspace | Inbox, Travel parties | `calc(100dvh - 48px)`, `min-width: 0`, contained feature scrolling; Inbox uses an accessible hidden page title |
+
+Packages now has only the shell breadcrumb, one title (`Packages`), one description/action row, its existing filters/count/records, and unchanged editor/commands. The redundant `Admin / Packages` and `Catalogue records` headings were removed.
+
+Top-level legacy surfaces in Overview, Leads, Follow-ups, Visa list, Packages, and Agents now use consistent `bg-card`, `border-border`, approximately 8–10px radius, 16px panel padding, and restrained/no shadows where changed. Deeper workflow-specific colours and dense internal compositions remain explicitly deferred to their dedicated milestones; lifecycle, urgency, readiness, and AI distinctions were not flattened.
+
+### Verification infrastructure finding
+
+Localhost is reachable and `/admin/packages` correctly returns the staff-login redirect. Supabase configuration is present. The blocker is the browser-access host/tooling itself, which reports unavailable before opening a tab; it is not the development server, localhost, or missing authentication configuration. No authentication bypass or production data was used. Screenshots and rendered 320/375/768/1024/1440 verification therefore remain pending.

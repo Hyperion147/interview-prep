@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Card } from "@/components/ui/card";
+import { AdminPage } from "@/components/shared/admin-page";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
 import { connection } from "next/server";
@@ -108,7 +109,7 @@ function StatCard({
     accent: string;
 }) {
     return (
-        <Card className="gap-0 rounded-xl border-slate-200 bg-white p-5 shadow-sm">
+        <Card className="gap-0 rounded-lg border-border bg-card p-4 shadow-none">
             <div className="flex items-start justify-between gap-3">
                 <p className="text-sm font-medium text-slate-500">{label}</p>
                 <span
@@ -283,23 +284,16 @@ export default async function AdminDashboard() {
     const recentLeads = leadRows.slice(0, 5);
 
     return (
-        <main className="mx-auto min-h-screen max-w-[96rem] px-4 pb-8 sm:px-7">
-            <header className="flex flex-wrap items-center justify-between gap-4 py-6 sm:py-8">
-                <div>
-                    <h1 className="text-2xl font-semibold tracking-tight text-slate-950">
-                        Workspace overview
-                    </h1>
-                    <p className="mt-1 text-sm text-slate-500">
-                        {longDate.format(now)}
-                    </p>
-                </div>
-                {canReadTrips && <Link
+        <AdminPage
+            title="Overview"
+            description={longDate.format(now)}
+            primaryAction={canReadTrips ? <Link
                     className={buttonVariants({ variant: "outline", size: "lg" })}
                     href="/admin/trips"
                 >
                     Manage trips
-                </Link>}
-            </header>
+                </Link> : undefined}
+        >
 
             <div className="space-y-5">
                 <section aria-label="Key metrics" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -334,7 +328,7 @@ export default async function AdminDashboard() {
                 </section>
 
                 <section className="grid gap-4 xl:grid-cols-3">
-                    {canReadLeads && canReadFinance && <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
+                    {canReadLeads && canReadFinance && <div className="rounded-lg border border-border bg-card p-4 xl:col-span-2">
                         <SectionHeading
                             href="/admin/leads"
                             linkLabel="View leads"
@@ -385,7 +379,7 @@ export default async function AdminDashboard() {
                         </div>
                     </div>}
 
-                    {canManageFollowUps && <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    {canManageFollowUps && <div className="rounded-lg border border-border bg-card p-4">
                         <SectionHeading
                             href="/admin/follow-up"
                             linkLabel="View all"
@@ -455,7 +449,7 @@ export default async function AdminDashboard() {
                 </section>
 
                 <section className="grid gap-4 xl:grid-cols-3">
-                    {canReadLeads && <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm xl:col-span-2">
+                    {canReadLeads && <div className="overflow-hidden rounded-lg border border-border bg-card xl:col-span-2">
                         <div className="border-b border-slate-100 p-5">
                             <SectionHeading
                                 href="/admin/leads"
@@ -552,7 +546,7 @@ export default async function AdminDashboard() {
                     </div>}
 
                     <div className="space-y-5">
-                        {canManageVisas && <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        {canManageVisas && <div className="rounded-lg border border-border bg-card p-4">
                             <SectionHeading
                                 href="/admin/visas"
                                 linkLabel="View visas"
@@ -598,7 +592,7 @@ export default async function AdminDashboard() {
                             </div>
                         </div>}
 
-                        {canManagePackages && <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                        {canManagePackages && <div className="rounded-lg border border-border bg-card p-4">
                             <SectionHeading
                                 href="/admin/packages"
                                 linkLabel="View packages"
@@ -635,7 +629,7 @@ export default async function AdminDashboard() {
 
                 <section className="grid gap-3 sm:grid-cols-3">
                     {canReadLeads && <Link
-                        className="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                        className="group flex items-center gap-3 rounded-lg border border-border bg-card p-4 transition hover:bg-muted/50"
                         href="/admin/leads"
                     >
                         <span className="grid size-10 place-items-center rounded-xl bg-blue-50 text-blue-600">
@@ -651,7 +645,7 @@ export default async function AdminDashboard() {
                         </span>
                     </Link>}
                     {canManageFollowUps && <Link
-                        className="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                        className="group flex items-center gap-3 rounded-lg border border-border bg-card p-4 transition hover:bg-muted/50"
                         href="/admin/follow-up"
                     >
                         <span className="grid size-10 place-items-center rounded-xl bg-amber-50 text-amber-600">
@@ -667,7 +661,7 @@ export default async function AdminDashboard() {
                         </span>
                     </Link>}
                     {canManageVisas && <Link
-                        className="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                        className="group flex items-center gap-3 rounded-lg border border-border bg-card p-4 transition hover:bg-muted/50"
                         href="/admin/visas"
                     >
                         <span className="grid size-10 place-items-center rounded-xl bg-violet-50 text-violet-600">
@@ -684,6 +678,6 @@ export default async function AdminDashboard() {
                     </Link>}
                 </section>
             </div>
-        </main>
+        </AdminPage>
     );
 }

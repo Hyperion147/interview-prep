@@ -12,6 +12,7 @@ import {
     TableCell,
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
+import { AdminPage } from "@/components/shared/admin-page";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -328,25 +329,10 @@ export function LeadManager({ canWrite, canUseAi, canManageAutomation, canReadFi
     );
 
     return (
-        <main className="min-h-screen bg-slate-50 text-slate-900">
-            <header className="border-b border-slate-200 bg-white px-5 py-5 sm:px-8">
-                <p className="text-xs font-semibold uppercase tracking-[.18em] text-blue-600">
-                    CRM
-                </p>
-                <h1 className="mt-1 text-2xl font-bold text-slate-950">
-                    Lead management
-                </h1>
-            </header>
-            <div className="p-5 sm:p-8">
-                <section className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-                    <div>
-                        <h2 className="text-xl font-bold">
-                            Your sales pipeline
-                        </h2>
-                        <p className="mt-1 text-sm text-slate-500">
-                            Create, qualify, and track every travel enquiry.
-                        </p>
-                    </div>
+        <AdminPage
+            title="Leads"
+            description="Create, qualify, and track every travel enquiry."
+            primaryAction={
                     <div className="flex flex-wrap gap-2">
                         {canManageAutomation && <Button
                             variant="outline"
@@ -387,22 +373,23 @@ export function LeadManager({ canWrite, canUseAi, canManageAutomation, canReadFi
                                 : "Resume AI replies"}
                         </Button>}
                         {canWrite && <Button
-                            className="inline-flex w-fit items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-blue-700"
                             onClick={() => setEditing("new")}
                         >
                             <Plus className="size-4" /> Add lead
                         </Button>}
                     </div>
-                </section>
+            }
+        >
+            <div className="space-y-6">
 
                 <section className="mb-6 grid gap-4 sm:grid-cols-3">
-                    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <div className="rounded-lg border border-border bg-card p-4">
                         <p className="text-sm text-slate-500">Total leads</p>
                         <p className="mt-2 text-3xl font-bold">
                             {leads.length}
                         </p>
                     </div>
-                    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <div className="rounded-lg border border-border bg-card p-4">
                         <p className="text-sm text-slate-500">
                             Qualified leads
                         </p>
@@ -414,7 +401,7 @@ export function LeadManager({ canWrite, canUseAi, canManageAutomation, canReadFi
                             }
                         </p>
                     </div>
-                    {canReadFinance && <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    {canReadFinance && <div className="rounded-lg border border-border bg-card p-4">
                         <p className="text-sm text-slate-500">Estimated open pipeline</p>
                         <p className="mt-2 text-3xl font-bold">
                             ₹{pipelineValue.toLocaleString("en-IN")}
@@ -422,7 +409,7 @@ export function LeadManager({ canWrite, canUseAi, canManageAutomation, canReadFi
                     </div>}
                 </section>
 
-                <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <section className="overflow-hidden rounded-lg border border-border bg-card">
                     <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row">
                         <div className="relative flex-1">
                             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
@@ -678,6 +665,6 @@ export function LeadManager({ canWrite, canUseAi, canManageAutomation, canReadFi
                     onClose={() => setAutomating(null)}
                 />
             )}
-        </main>
+        </AdminPage>
     );
 }

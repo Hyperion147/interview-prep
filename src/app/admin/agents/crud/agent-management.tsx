@@ -1,5 +1,6 @@
 "use client";
 import { Input } from "@/components/ui/input";
+import { AdminPage } from "@/components/shared/admin-page";
 
 import { adminRequest as fetch } from "@/lib/crm/admin-request";
 import { AGENT_PERMISSION_OPTIONS } from "@/lib/auth/permissions";
@@ -222,36 +223,23 @@ export function AgentManagement() {
         if (response.ok) await load(); else setError((await response.json()).error);
     }
     return (
-        <main className="min-h-screen bg-slate-50">
-            <header className="border-b bg-white px-5 py-5 sm:px-8">
-                <p className="text-xs font-semibold uppercase tracking-[.18em] text-blue-600">
-                    Authorization
-                </p>
-                <h1 className="mt-1 text-2xl font-bold">Agent management</h1>
-            </header>
-            <div className="p-5 sm:p-8">
-                <div className="mb-6 flex items-end justify-between gap-4">
-                    <div>
-                        <h2 className="text-xl font-bold">Staff accounts</h2>
-                        <p className="mt-1 text-sm text-slate-500">
-                            Create agent credentials and control access by
-                            capability.
-                        </p>
-                    </div>
-                    <Button
+        <AdminPage
+            title="Agents"
+            description="Create agent credentials and control access by capability."
+            primaryAction={<Button
                         onClick={() => setEditing("new")}
-                        className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white"
                     >
                         <Plus className="size-4" />
                         Create agent
-                    </Button>
-                </div>
+                    </Button>}
+        >
+            <div className="space-y-6">
                 {error && (
                     <p className="mb-5 rounded-xl bg-amber-50 p-4 text-sm text-amber-800">
                         {error}
                     </p>
                 )}
-                <section className="overflow-hidden rounded-2xl border bg-white shadow-sm">
+                <section className="overflow-hidden rounded-lg border border-border bg-card">
                     <div className="divide-y">
                         {agents.map((agent) => (
                             <article
@@ -314,8 +302,8 @@ export function AgentManagement() {
                         )}
                     </div>
                 </section>
-                <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                    <div className="rounded-2xl border bg-white p-5">
+                <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="rounded-lg border border-border bg-card p-4">
                         <ShieldCheck className="size-5 text-emerald-600" />
                         <h3 className="mt-3 font-semibold">Role separation</h3>
                         <p className="mt-1 text-sm text-slate-500">
@@ -324,7 +312,7 @@ export function AgentManagement() {
                             protected.
                         </p>
                     </div>
-                    <div className="rounded-2xl border bg-white p-5">
+                    <div className="rounded-lg border border-border bg-card p-4">
                         <KeyRound className="size-5 text-blue-600" />
                         <h3 className="mt-3 font-semibold">Supabase Auth</h3>
                         <p className="mt-1 text-sm text-slate-500">
@@ -363,6 +351,6 @@ export function AgentManagement() {
                     </div>
                 </div>
             )}
-        </main>
+        </AdminPage>
     );
 }

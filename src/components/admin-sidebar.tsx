@@ -6,6 +6,14 @@ import { ExternalLink, LogOut, Plane } from "lucide-react";
 import { signOut } from "@/app/auth/actions";
 import { Button } from "@/components/ui/button";
 import {
+    Breadcrumb,
+    BreadcrumbItem,
+    BreadcrumbLink,
+    BreadcrumbList,
+    BreadcrumbPage,
+    BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
+import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuGroup,
@@ -182,11 +190,17 @@ export function AdminWorkspaceBar({ identity }: { identity: AdminShellIdentity }
         <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-background/95 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/85 sm:px-4">
             <SidebarTrigger aria-label="Toggle workspace navigation" />
             <div className="h-4 w-px bg-border" aria-hidden="true" />
-            <div className="min-w-0 flex-1 text-sm" aria-label="Current workspace">
-                <span className="hidden text-muted-foreground sm:inline">TravelDesk</span>
-                <span className="mx-1.5 hidden text-muted-foreground sm:inline" aria-hidden="true">/</span>
-                <span className="truncate font-medium" aria-current="page">{label}</span>
-            </div>
+            <Breadcrumb className="min-w-0 flex-1">
+                <BreadcrumbList className="flex-nowrap text-sm">
+                    <BreadcrumbItem className="hidden sm:inline-flex">
+                        <BreadcrumbLink render={<Link href="/admin" />}>TravelDesk</BreadcrumbLink>
+                    </BreadcrumbItem>
+                    <BreadcrumbSeparator className="hidden sm:list-item" />
+                    <BreadcrumbItem className="min-w-0">
+                        <BreadcrumbPage className="truncate font-medium">{label}</BreadcrumbPage>
+                    </BreadcrumbItem>
+                </BreadcrumbList>
+            </Breadcrumb>
             <AccountMenu identity={identity} />
         </header>
     );

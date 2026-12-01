@@ -84,6 +84,17 @@ Implemented:
 
 Static verification passed TypeScript, ESLint, 63 unit/policy/navigation tests, migration verification, schema drift, production build, and whitespace checks. PostgreSQL integration and authenticated-route suites were not rerun because `TEST_DATABASE_URL` was absent and their runners correctly refused production fallback. Authenticated browser interaction was unavailable, so the keyboard, focus restoration, tooltip, dropdown, 320/768/1024/1440 reflow, zoom, and overflow criteria remain pending manual acceptance. No schema, API, domain, authentication, or permission-policy change was introduced.
 
+Global layout enforcement completed:
+
+- AdminShell is the sole owner of sidebar, responsive navigation, 48px global header, account controls, main viewport, and accessible breadcrumbs;
+- the new shared AdminPage owns standard padding, content width, page title/description/actions, vertical rhythm, and standard/detail/full-height variants;
+- Overview, Leads, Follow-ups, Inbox, Trips, Travel parties, Visa list/detail, Packages, and Agents now enter through AdminPage rather than recreating outer `<main>`, page background, padding, and page heading;
+- duplicate page-level breadcrumbs, module eyebrows, and repeated introductory headings were removed;
+- Packages now has exactly one global breadcrumb and one `Packages` page title;
+- top-level panels and controls were normalized where safe without changing workflow internals.
+
+Manual visual consistency is still not accepted. Localhost and auth configuration were verified; the unavailable browser-access host is the screenshot/interaction blocker. Review every admin route at 320, 375, 768, 1024, and 1440 CSS px before marking UI-02B complete.
+
 ## UI-03 — Operational dashboard
 
 **Priority:** P1. **Dependencies:** UI-02; assignment/SLA backend only for personal queues.

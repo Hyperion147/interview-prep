@@ -1,17 +1,7 @@
 "use client";
 
-import { Fragment } from "react";
-import Link from "next/link";
 import { MoreHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-    Breadcrumb,
-    BreadcrumbItem,
-    BreadcrumbLink,
-    BreadcrumbList,
-    BreadcrumbPage,
-    BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -20,7 +10,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
-export type WorkspaceBreadcrumb = { label: string; href?: string };
 export type WorkspaceOverflowAction = {
     label: string;
     onSelect: () => void;
@@ -31,7 +20,6 @@ export type WorkspaceOverflowAction = {
 export function WorkspaceHeader({
     title,
     description,
-    breadcrumbs = [],
     status,
     primaryAction,
     secondaryActions,
@@ -40,7 +28,6 @@ export function WorkspaceHeader({
 }: {
     title: string;
     description?: string;
-    breadcrumbs?: WorkspaceBreadcrumb[];
     status?: React.ReactNode;
     primaryAction?: React.ReactNode;
     secondaryActions?: React.ReactNode;
@@ -50,30 +37,10 @@ export function WorkspaceHeader({
     return (
         <header
             className={cn(
-                "border-b border-border bg-background px-4 py-5 sm:px-6 lg:px-7",
+                "bg-transparent",
                 className,
             )}
         >
-            {breadcrumbs.length > 0 && (
-                <Breadcrumb className="mb-2">
-                    <BreadcrumbList className="text-xs">
-                        {breadcrumbs.map((item, index) => (
-                            <Fragment key={`${item.label}-${index}`}>
-                                {index > 0 && <BreadcrumbSeparator />}
-                                <BreadcrumbItem>
-                                    {item.href ? (
-                                        <BreadcrumbLink render={<Link href={item.href} />}>
-                                            {item.label}
-                                        </BreadcrumbLink>
-                                    ) : (
-                                        <BreadcrumbPage>{item.label}</BreadcrumbPage>
-                                    )}
-                                </BreadcrumbItem>
-                            </Fragment>
-                        ))}
-                    </BreadcrumbList>
-                </Breadcrumb>
-            )}
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">

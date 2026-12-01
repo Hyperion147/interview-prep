@@ -1,5 +1,6 @@
 "use client";
 import { AdminSkeleton } from "@/components/admin-skeleton";
+import { AdminPage } from "@/components/shared/admin-page";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
 import { Textarea } from "@/components/ui/textarea";
@@ -333,36 +334,19 @@ export function FollowUpManagement() {
     if (loading) return <AdminSkeleton label="Loading follow-ups" />;
 
     return (
-        <main className="min-h-screen bg-slate-50 text-slate-900">
-            <header className="border-b bg-white px-5 py-5 sm:px-8">
-                <p className="text-xs font-semibold uppercase tracking-[.18em] text-blue-600">
-                    CRM
-                </p>
-                <h1 className="mt-1 text-2xl font-bold">
-                    Follow-up management
-                </h1>
-            </header>
-            <div className="p-5 sm:p-8">
-                <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-                    <div>
-                        <h2 className="text-xl font-bold">
-                            Scheduled activity
-                        </h2>
-                        <p className="mt-1 text-sm text-slate-500">
-                            Plan conversations and keep every lead moving
-                            forward.
-                        </p>
-                    </div>
-                    <Button
+        <AdminPage
+            title="Follow-ups"
+            description="Plan conversations and keep every lead moving forward."
+            primaryAction={<Button
                         onClick={() => setEditing("new")}
-                        className="flex w-fit items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white"
                     >
                         <Plus className="size-4" />
                         New follow-up
-                    </Button>
-                </div>
+                    </Button>}
+        >
+            <div className="space-y-6">
                 <section className="mb-6 grid gap-4 sm:grid-cols-3">
-                    <div className="rounded-2xl border bg-white p-5 shadow-sm">
+                    <div className="rounded-lg border border-border bg-card p-4">
                         <p className="text-sm text-slate-500">Scheduled</p>
                         <p className="mt-2 text-3xl font-bold">
                             {
@@ -371,7 +355,7 @@ export function FollowUpManagement() {
                             }
                         </p>
                     </div>
-                    <div className="rounded-2xl border bg-white p-5 shadow-sm">
+                    <div className="rounded-lg border border-border bg-card p-4">
                         <p className="text-sm text-slate-500">Completed</p>
                         <p className="mt-2 text-3xl font-bold">
                             {
@@ -380,7 +364,7 @@ export function FollowUpManagement() {
                             }
                         </p>
                     </div>
-                    <div className="rounded-2xl border bg-white p-5 shadow-sm">
+                    <div className="rounded-lg border border-border bg-card p-4">
                         <p className="text-sm text-slate-500">High priority</p>
                         <p className="mt-2 text-3xl font-bold">
                             {
@@ -398,7 +382,7 @@ export function FollowUpManagement() {
                         {error}
                     </p>
                 )}
-                <section className="overflow-hidden rounded-2xl border bg-white shadow-sm">
+                <section className="overflow-hidden rounded-lg border border-border bg-card">
                     <div className="flex flex-col gap-3 border-b p-4 sm:flex-row">
                         <div className="relative flex-1">
                             <Search className="absolute left-3 top-3 size-4 text-slate-400" />
@@ -410,13 +394,13 @@ export function FollowUpManagement() {
                             />
                         </div>
                         <SelectField
-                            className="h-10 min-w-40 capitalize"
+                            className="h-9 min-w-40 capitalize"
                             value={status}
                             onValueChange={setStatus}
                             options={[{value:"all",label:"All statuses"},...followUpStatuses.map(value=>({value,label:value}))]}
                         />
                         <SelectField
-                            className="h-10 min-w-40 capitalize"
+                            className="h-9 min-w-40 capitalize"
                             value={category}
                             onValueChange={setCategory}
                             options={[{value:"all",label:"All work types"},{value:"sales",label:"Sales"},{value:"operations",label:"Operations"},{value:"unclassified",label:"Legacy / unclassified"}]}
@@ -535,6 +519,6 @@ export function FollowUpManagement() {
                     </div>
                 </div>
             )}
-        </main>
+        </AdminPage>
     );
 }
